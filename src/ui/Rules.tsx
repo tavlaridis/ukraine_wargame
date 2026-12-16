@@ -4,6 +4,15 @@ import { GRAPH } from '../engine/graph';
 import {
   AIRDROP_RANGE,
   DATES,
+  DEMOLITION_CHARGES,
+  DEMOLITION_FIRST_DAY,
+  LOGISTICS_DAILY,
+  LOGISTICS_FAR_RANGE,
+  LOGISTICS_FREE_RANGE,
+  LOGISTICS_MAX,
+  LOGISTICS_START,
+  REPAIR_COST,
+  RU_AIR_RECON_RANGE,
   INITIATIVE_DRIFT_DAYS,
   LAST_DAY,
   RU_SUPPLY_RANGE,
@@ -123,6 +132,45 @@ function HowToPlay() {
         </li>
         <li>Out-of-supply units cannot attack.</li>
       </ul>
+      <h3>Russian Logistics</h3>
+      <ul>
+        <li>
+          Russia starts with {LOGISTICS_START} Logistics points and gains {LOGISTICS_DAILY} each dawn (at most {LOGISTICS_MAX}).
+        </li>
+        <li>
+          Attacking a location more than {LOGISTICS_FREE_RANGE} road from a Russian depot costs 1 point, more than{' '}
+          {LOGISTICS_FAR_RANGE} roads costs 2. Without the points, the attack cannot be made. The odds pop-up shows the cost.
+        </li>
+        <li>If the pool runs dry, initiative shifts one step toward Ukraine at dusk.</li>
+      </ul>
+      <h3>Bridges</h3>
+      <ul>
+        <li>
+          From day {DEMOLITION_FIRST_DAY}, a Ukrainian unit on a location it holds can blow a river bridge (◆) next to it, as its
+          action. Ukraine has {DEMOLITION_CHARGES} charges per game.
+        </li>
+        <li>
+          A blown bridge (✕) closes the road to supply, retreats and heavy units. Foot units can still cross by boat, but it takes
+          their whole move. Attacks across it are made as across any river.
+        </li>
+        <li>Russian engineers can throw a pontoon bridge over a blown bridge whose far side is free of enemy units: one action and {REPAIR_COST} Logistics.</li>
+      </ul>
+      <h3>Fog of war</h3>
+      <ul>
+        <li>
+          You always see where enemy stacks are, but you can only identify units next to your own; others show as “?”. Russia sees
+          everything on day 1, and in clear weather its air reconnaissance sees {RU_AIR_RECON_RANGE} roads out.
+        </li>
+        <li>The war diary only shows the enemy moves you could see. After the game, the replay shows everything.</li>
+      </ul>
+      <h3>Undo</h3>
+      <ul>
+        <li>
+          You can take back your moves (Undo button or Ctrl+Z) until the other side acts. Attacks, anything that rolled dice
+          or ended the day, and moves that revealed enemy units cannot be undone.
+        </li>
+        <li>Against the computer, a quiet reply by the computer does not lock in your move; undoing takes back both.</li>
+      </ul>
       <h3>Reinforcements</h3>
       <ul>
         <li>
@@ -134,6 +182,7 @@ function HowToPlay() {
       <h3>Controls</h3>
       <ul>
         <li>Scroll to zoom, drag to pan, ⤢ shows the whole map.</li>
+        <li>New game lets you play Russia or Ukraine against the computer (the default is Russia against a computer Ukraine) or two players on one screen, with or without fog of war.</li>
         <li>The game autosaves in this browser. Save to file / Load file keeps a game to send or continue elsewhere.</li>
       </ul>
     </>

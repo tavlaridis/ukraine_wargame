@@ -107,6 +107,7 @@ export interface CombatReport {
   retreated: boolean;
   captured: boolean;
   modifiers: string[];
+  logisticsCost: number;
 }
 
 export interface DayStats {
@@ -123,8 +124,26 @@ export interface Pending {
   node: string;
 }
 
+/** One line of the war diary. */
+export interface LogEntry {
+  day: number;
+  text: string;
+  /** Fog of war: the other side did not see this happen. */
+  hiddenFrom?: Side;
+  /** Day headers and other markers, for display. */
+  kind?: 'day' | 'combat' | 'move' | 'event';
+}
+
+export interface GameOptions {
+  /** Hide enemy units that are not next to your own. */
+  fog: boolean;
+  /** The side the computer plays, or null for two humans on one screen. */
+  cpu: Side | null;
+}
+
 export interface GameState {
   seed: number;
+  options: GameOptions;
   rng: number; // current RNG state
   day: number; // 1..14
   weather: Weather;
@@ -136,7 +155,19 @@ export interface GameState {
   pending: Pending | null;
   units: Unit[];
   control: Record<string, Side>;
-  log: string[];
+  log: LogEntry[];
+  /** Russian Logistics pool: points spent on attacks far from the border. */
+  logistics: number;
+  /** Russia ran its Logistics pool dry today (costs initiative at dusk). */
+  logisticsDry: boolean;
+  /** Demolition charges Ukraine has left. */
+  charges: number;
+  /** Blown bridges, as edge keys (see edgeKey). */
+  blownBridges: string[];
+  /** Every action since the start, for the replay. */
+  history: Action[];
+  /** Set on games loaded from saves made before replays were recorded. */
+  noReplay?: boolean;
   lastCombat: CombatReport | null;
   stats: DayStats;
   /** Index into the Territorial Defence spawn list. */
@@ -150,5 +181,7 @@ export type Action =
   | { type: 'move'; unitIds: string[]; to: string }
   | { type: 'attack'; unitIds: string[]; target: string }
   | { type: 'airdrop'; unitId: string; to: string }
+  | { type: 'demolish'; unitId: string; to: string }
+  | { type: 'repair'; unitId: string; to: string }
   | { type: 'endActivation' }
   | { type: 'pass' };

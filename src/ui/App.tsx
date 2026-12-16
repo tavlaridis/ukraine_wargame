@@ -1,26 +1,33 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   airdropTargets,
   applyAction,
   attackTargets,
   canActivate,
+  demolishTargets,
   fmtInit,
+  logFor,
   newGame,
   objectiveStatus,
   previewCombat,
   reachableNodes,
+  repairTargets,
   sideName,
   suppliedNodes,
   unitsAt,
+  visibleNodes,
 } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { DATES, LAST_DAY, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { CRT, DATES, LAST_DAY, LOGISTICS_MAX, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { recordUndo, type UndoEntry } from '../engine/undo';
+import { botAction } from '../engine/bot';
 import type { Action, GameState, Side, Unit } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
 import { REINFORCEMENTS } from '../data/units';
 import { Board } from './Board';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 import { Editor } from './Editor';
+import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
 import { Rules } from './Rules';
 
@@ -63,6 +70,10 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [showRules, setShowRules] = useState(false);
 
   const [notice, setNotice] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
+  const [replaying, setReplaying] = useState(false);
+  const [fogOption, setFogOption] = useState(true);
+  const [cpuOption, setCpuOption] = useState<Side | null>('UA');
 
   useEffect(() => {
     localStorage.setItem(SAVE_KEY, serialiseGame(state));
@@ -79,14 +90,24 @@ function Game({ openEditor }: { openEditor: () => void }) {
     try {
       const loaded = deserialiseGame(text);
       setState(loaded);
+      setUndoStack([]);
       setSelected([]);
       setSelectedNode(null);
-      setHandoff(loaded.winner ? null : loaded.active);
+      setHandoff(loaded.winner || loaded.options.cpu ? null : loaded.active);
       setNotice(`Loaded: day ${loaded.day}, ${sideName(loaded.active)} to act.`);
     } catch (e) {
       setNotice((e as Error).message);
     }
   }
+
+  // Hot-seat: the board is drawn through the eyes of the side to act. Once the
+  // game is over, everything is revealed.
+  // Against the computer, always from the human's side.
+  const cpu = state.options.cpu;
+  const human: Side | null = cpu ? (cpu === 'RU' ? 'UA' : 'RU') : null;
+  const cpuTurn = !!cpu && state.active === cpu && !state.winner;
+  const viewer: Side | null = state.winner ? null : (human ?? state.active);
+  const seen = useMemo(() => (viewer ? visibleNodes(state, viewer) : null), [state, viewer]);
 
   // While a move-then-attack is pending, the moved units are the selection.
   const activeSelection = state.pending ? state.pending.unitIds : selected;
@@ -118,6 +139,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     try {
       const before = state;
       const next = applyAction(state, action);
+      setUndoStack((stack) => recordUndo(stack, before, action, next));
       setState(next);
       setError(null);
       setDropMode(false);
@@ -128,15 +150,64 @@ function Game({ openEditor }: { openEditor: () => void }) {
         setSelected([]);
         setSelectedNode(null);
       }
-      if (!next.winner && next.day !== before.day) setHandoff(next.active);
+      if (!next.winner && next.day !== before.day && !next.options.cpu) setHandoff(next.active);
     } catch (e) {
       setError((e as Error).message);
     }
   }
 
+  const undo = useCallback(() => {
+    const top = undoStack[undoStack.length - 1];
+    if (!top) return;
+    setUndoStack(undoStack.slice(0, -1));
+    setState(top.state);
+    setError(null);
+    setDropMode(false);
+    if (top.state.pending) {
+      setSelected(top.state.pending.unitIds);
+      setSelectedNode(top.state.pending.node);
+    } else {
+      setSelected([]);
+      setSelectedNode(null);
+    }
+    setNotice(`Undone: ${top.label}.`);
+  }, [undoStack]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        undo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo]);
+
+  // The computer plays its side after a short pause, so its moves can be followed.
+  useEffect(() => {
+    if (!cpuTurn || replaying) return;
+    const t = setTimeout(() => {
+      try {
+        act(botAction(state));
+      } catch (e) {
+        // Should never happen; pass rather than hang the game.
+        console.error(e);
+        act({ type: 'pass' });
+      }
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, cpuTurn, replaying]);
+
   function onNodeClick(id: string) {
     setError(null);
     if (state.winner) return;
+    if (cpuTurn) {
+      setSelectedNode(id);
+      setSelected([]);
+      return;
+    }
     if (attackSet.has(id)) return act({ type: 'attack', unitIds: activeSelection, target: id });
     if (state.pending) return;
     if (dropSet.has(id)) return act({ type: 'airdrop', unitId: selected[0], to: id });
@@ -157,13 +228,23 @@ function Game({ openEditor }: { openEditor: () => void }) {
 
   function restart() {
     setConfirmNew(false);
-    setState(newGame());
+    setState(newGame(undefined, { fog: fogOption, cpu: cpuOption }));
+    setUndoStack([]);
+    setReplaying(false);
     setSelected([]);
     setSelectedNode(null);
     setHandoff(null);
   }
 
-  const nodeUnits = selectedNode ? unitsAt(state, selectedNode) : [];
+  const nodeUnitsAll = selectedNode ? unitsAt(state, selectedNode) : [];
+  // Under fog, enemy units out of sight are listed only as unknown.
+  const nodeHidden = selectedNode && seen && !seen.has(selectedNode);
+  const nodeUnits = nodeHidden ? nodeUnitsAll.filter((u) => u.side === viewer) : nodeUnitsAll;
+  const unknownCount = nodeUnitsAll.length - nodeUnits.length;
+  const single = !state.pending && !selectionOk && selected.length === 1 ? selected[0] : null;
+  const bridgesToBlow = single ? demolishTargets(state, single) : [];
+  const bridgesToSpan = single ? repairTargets(state, single) : [];
+  const top = undoStack[undoStack.length - 1];
   const canDrop =
     !state.pending &&
     !selectionOk &&
@@ -172,11 +253,14 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const obj = objectiveStatus(state);
   const activeColour = SIDE_COLOURS[state.active];
 
+  if (replaying) return <Replay final={state} onExit={() => setReplaying(false)} />;
+
   return (
     <div className="layout">
       <div className="map-area">
         <Board
           state={state}
+          viewer={viewer}
           selectedNode={selectedNode}
           selectedUnits={activeSelection}
           moveTargets={moveTargets}
@@ -196,6 +280,12 @@ function Game({ openEditor }: { openEditor: () => void }) {
                 {m}
               </div>
             ))}
+            {preview.logisticsCost > 0 && (
+              <div className={preview.logisticsCost > state.logistics ? 'error' : 'mod'}>
+                Costs {preview.logisticsCost} Logistics (pool: {state.logistics})
+              </div>
+            )}
+            <OutcomeRow column={preview.column} />
           </div>
         )}
       </div>
@@ -217,6 +307,20 @@ function Game({ openEditor }: { openEditor: () => void }) {
               </div>
             ))}
           </div>
+          <div className="logistics" title="Russian attacks far from the border cost Logistics. Refills each dawn.">
+            Russian Logistics{' '}
+            <span className="pips">
+              {Array.from({ length: LOGISTICS_MAX }, (_, i) => (
+                <span key={i} className={i < state.logistics ? 'on' : ''} />
+              ))}
+            </span>{' '}
+            {state.logistics}/{LOGISTICS_MAX}
+            {state.logisticsDry && <b> · ran dry today</b>}
+          </div>
+          <div className="charges">
+            Ukrainian demolition charges: {state.charges}
+            {state.options.fog ? ' · Fog of war on' : ''}
+          </div>
           {state.day >= WESTERN_AID_DAY && <div className="aid">Western anti-tank aid in effect</div>}
         </header>
 
@@ -224,11 +328,16 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <div className="winner" style={{ background: SIDE_COLOURS[state.winner].fill, color: SIDE_COLOURS[state.winner].text }}>
             <h2>{sideName(state.winner)} wins</h2>
             <p>{state.winReason}</p>
-            <button onClick={restart}>New game</button>
+            <div className="buttons center">
+              <button onClick={() => setReplaying(true)} disabled={!!state.noReplay} title={state.noReplay ? 'Saved before replays were recorded' : ''}>
+                Watch the replay
+              </button>
+              <button onClick={restart}>New game</button>
+            </div>
           </div>
         ) : (
           <div className="turn-banner" style={{ background: activeColour.fill, color: activeColour.text }}>
-            {sideName(state.active)}'s action
+            {cpuTurn ? `${sideName(state.active)} (computer) is thinking…` : `${sideName(state.active)}'s action`}
           </div>
         )}
 
@@ -256,7 +365,12 @@ function Game({ openEditor }: { openEditor: () => void }) {
                   ({sideName(state.control[selectedNode])})
                 </span>
               </h3>
-              {nodeUnits.length === 0 && <p className="hint">No units here.</p>}
+              {nodeUnits.length === 0 && unknownCount === 0 && <p className="hint">No units here.</p>}
+              {unknownCount > 0 && (
+                <p className="hint">
+                  {unknownCount === 1 ? 'An enemy unit' : `${unknownCount} enemy units`} of unknown type (out of sight).
+                </p>
+              )}
               <ul className="unit-list">
                 {nodeUnits.map((u) => (
                   <UnitRow
@@ -281,6 +395,16 @@ function Game({ openEditor }: { openEditor: () => void }) {
                   .
                 </p>
               )}
+              {bridgesToBlow.map((to) => (
+                <button key={`b-${to}`} onClick={() => act({ type: 'demolish', unitId: single!, to })}>
+                  Blow the bridge to {GRAPH.node(to).name} ({state.charges} left)
+                </button>
+              ))}
+              {bridgesToSpan.map((to) => (
+                <button key={`p-${to}`} onClick={() => act({ type: 'repair', unitId: single!, to })}>
+                  Pontoon bridge to {GRAPH.node(to).name} (1 Logistics)
+                </button>
+              ))}
               {canDrop && (
                 <button className={dropMode ? 'on' : ''} onClick={() => setDropMode((d) => !d)}>
                   {dropMode ? 'Cancel air assault' : 'Air assault (once per game)'}
@@ -295,8 +419,15 @@ function Game({ openEditor }: { openEditor: () => void }) {
 
         {!state.winner && (
           <div className="buttons">
-            <button onClick={() => act({ type: 'pass' })} disabled={!!state.pending}>
+            <button onClick={() => act({ type: 'pass' })} disabled={!!state.pending || cpuTurn}>
               Pass for the rest of the day
+            </button>
+            <button
+              onClick={undo}
+              disabled={!top}
+              title={top ? 'Ctrl+Z. Moves can be taken back until the other side acts. Attacks and anything that revealed enemy units cannot.' : 'Nothing to undo: attacks, the end of the day, and moves that revealed enemy units cannot be undone, and the other side has acted since.'}
+            >
+              {top ? `Undo ${top.label}` : 'Undo'}
             </button>
           </div>
         )}
@@ -315,19 +446,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </section>
         )}
 
-        <section className="log">
-          <h3>War diary</h3>
-          <ol>
-            {state.log
-              .slice(-60)
-              .reverse()
-              .map((l, i) => (
-                <li key={state.log.length - i} className={l.startsWith('—') ? 'day-line' : ''}>
-                  {l}
-                </li>
-              ))}
-          </ol>
-        </section>
+        <WarDiary state={state} viewer={viewer} />
 
         {notice && (
           <p className="notice" onClick={() => setNotice(null)}>
@@ -345,6 +464,14 @@ function Game({ openEditor }: { openEditor: () => void }) {
           {confirmNew ? (
             <>
               <span>Abandon this game?</span>
+              <label className="check">
+                <input type="checkbox" checked={fogOption} onChange={(e) => setFogOption(e.target.checked)} /> Fog of war
+              </label>
+              <select value={cpuOption ?? 'none'} onChange={(e) => setCpuOption(e.target.value === 'none' ? null : (e.target.value as Side))}>
+                <option value="UA">You play Russia vs computer</option>
+                <option value="RU">You play Ukraine vs computer</option>
+                <option value="none">Two players, one screen</option>
+              </select>
               <button onClick={restart}>Yes, start over</button>
               <button onClick={() => setConfirmNew(false)}>No</button>
             </>
@@ -366,6 +493,81 @@ function Game({ openEditor }: { openEditor: () => void }) {
       )}
       {showRules && <Rules onClose={() => setShowRules(false)} />}
     </div>
+  );
+}
+
+/** The six possible results of an attack at this odds column, one per die roll. */
+function OutcomeRow({ column }: { column: number }) {
+  return (
+    <table className="outcomes">
+      <tbody>
+        <tr>
+          {CRT[column].map((_, i) => (
+            <th key={i}>{i + 1}</th>
+          ))}
+        </tr>
+        <tr>
+          {CRT[column].map(([a, d, r], i) => (
+            <td key={i} title={`Attacker loses ${a}, defender loses ${d}${r ? ', defender retreats' : ''}`}>
+              {a}/{d}
+              {r ? 'R' : ''}
+            </td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** The turn log, grouped by day, newest first. Under fog it shows only what the viewer saw. */
+function WarDiary({ state, viewer }: { state: GameState; viewer: Side | null }) {
+  const [filter, setFilter] = useState<'all' | 'combat'>('all');
+  // Days the reader has opened or closed by hand; today is open by default.
+  const [toggled, setToggled] = useState<Set<number>>(new Set());
+  const entries = logFor(state, viewer).filter((e) => filter === 'all' || e.kind === 'combat' || e.kind === 'day');
+  const days = [...new Set(entries.map((e) => e.day))].sort((a, b) => b - a);
+  const isOpen = (d: number) => (d === state.day) !== toggled.has(d);
+  const toggle = (d: number) =>
+    setToggled((t) => {
+      const n = new Set(t);
+      if (n.has(d)) n.delete(d);
+      else n.add(d);
+      return n;
+    });
+  return (
+    <section className="log">
+      <h3>
+        War diary{' '}
+        <span className="log-filter">
+          <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
+            All
+          </button>
+          <button className={filter === 'combat' ? 'on' : ''} onClick={() => setFilter('combat')}>
+            Combat
+          </button>
+        </span>
+      </h3>
+      {days.map((d) => (
+        <div key={d} className="diary-day">
+          <div className="diary-head" onClick={() => toggle(d)}>
+            {isOpen(d) ? '▾' : '▸'} Day {d} · {DATES[d - 1]}
+          </div>
+          {isOpen(d) && (
+          <ol>
+            {entries
+              .map((e, i) => ({ e, i }))
+              .filter(({ e }) => e.day === d && !(e.kind === 'day' && e.text.startsWith('—')))
+              .reverse()
+              .map(({ e, i }) => (
+                <li key={i} className={e.kind ?? ''}>
+                  {e.text}
+                </li>
+              ))}
+          </ol>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }
 

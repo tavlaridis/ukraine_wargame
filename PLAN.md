@@ -131,7 +131,7 @@ Tone: units and places are real, so the game presents the history straight with 
 
 1. **MVP: playable skeleton (hot-seat).** Vite/TS/React scaffold, engine with state + actions, ~30-node test map, 8–10 units a side, 14 days with weather, initiative and alternating actions, move + combat + simple supply + victory check. *Goal: two people can finish a game.*
 2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page. *Done: 103 locations, 26 Russian and 24 Ukrainian formations at start plus 12 scheduled reinforcements and 16 Territorial Defence brigades. Bot-vs-bot Russia still wins only ~2/40, almost always because Mariupol holds; that is a milestone 5 question (see below). After the opening rework (bigger Russian start, Ukrainian reinforcement stream) Kyiv falls in about 26 of 40 bot games but Mariupol holds in all 40, so Russia still wins 0/40.*
-3. **Depth.** Logistics pool, bridge demolition, fog of war, readiness, combat odds preview, turn log/replay.
+3. **Depth.** Logistics pool, bridge demolition, fog of war, readiness, combat odds preview, turn log/replay. *Done: Logistics pool (attacks far from the border cost points; running dry costs initiative), bridge demolition (3 Ukrainian charges from day 2, Russian pontoon repairs), fog of war (stacks visible, identities only next to your units; Russia sees all on day 1 and further in clear weather), odds pop-up with the six die results, war diary by day filtered by fog, full-game replay, undo for moves (never for attacks or anything that revealed enemy units), and Human vs computer as the default mode. Bot-vs-bot Russia wins 15/40 (was 25/40). Most earlier Russian wins came from the Ukrainian bot leaving Kyiv empty on day 1; with Kyiv garrisoned Russia wins about 2/40 even under milestone 2 rules. Angelo (16 Dec 2026): ship now, Russia may be slightly unfavoured, rebalance in milestone 5 after fixing the bot.*
 4. **Online play.** Small WebSocket server (or hosted realtime DB) relaying actions, game lobby by code, reconnect.
 5. **Polish & balance.** Playtesting, tuning so either side can win, sound, animations, tutorial. *Optional:* a simple AI opponent.
 
@@ -139,7 +139,7 @@ Tone: units and places are real, so the game presents the history straight with 
 
 Settled with Angelo (16 Dec 2026):
 - **Stack:** web game (TypeScript + React + SVG).
-- **Players:** hot-seat, two players on one screen. Online play stays a later milestone.
+- **Players:** hot-seat, two players on one screen. Online play stays a later milestone. Human vs computer is the default mode (Angelo, 16 Dec 2026).
 - **Clock:** 14 turns, one per day, with actions per day set by weather and initiative.
 - **Names:** real unit names.
 - **Map scale (milestone 2):** locations are placed geographically but nudged apart where the map is dense (Kyiv, the Donbas), like a board game map. Use the editor to adjust.

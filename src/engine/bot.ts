@@ -1,16 +1,27 @@
 // A simple greedy player. Used for balance checks in tests today; a starting
 // point for the optional AI opponent in milestone 5.
 import { GRAPH } from './graph';
-import { attackTargets, previewCombat, reachableNodes, suppliedNodes, unitsAt } from './game';
+import {
+  attackTargets,
+  demolishTargets,
+  links,
+  logisticsCost,
+  previewCombat,
+  reachableNodes,
+  repairTargets,
+  suppliedNodes,
+  unitsAt,
+} from './game';
+import { HEAVY } from './rules';
 import type { Action, GameState, Side, Unit } from './types';
 
-function distancesFrom(targets: string[], side: Side): Map<string, number> {
+function distancesFrom(state: GameState, targets: string[], side: Side, heavy: boolean): Map<string, number> {
   const dist = new Map<string, number>();
   const q = [...targets];
   for (const t of targets) dist.set(t, 0);
   while (q.length) {
     const cur = q.shift()!;
-    for (const nb of GRAPH.neighbours(cur)) {
+    for (const nb of heavy ? links(state, cur) : GRAPH.neighbours(cur)) {
       if (dist.has(nb.id)) continue;
       if (side === 'UA' && GRAPH.has(nb.id, 'foreign')) continue;
       dist.set(nb.id, dist.get(cur)! + 1);
@@ -35,6 +46,12 @@ function objectivesFor(state: GameState, side: Side): string[] {
     .map((n) => n.id);
 }
 
+/** Lets balance runs compare games with and without Ukrainian bridge demolition. */
+export let BOT_DEMOLISH = true;
+export const setBotDemolish = (on: boolean) => {
+  BOT_DEMOLISH = on;
+};
+
 export function botAction(state: GameState): Action {
   const side = state.active;
   const minColumn = side === 'RU' ? 3 : 4; // 1.5:1 for Russia, 2:1 for Ukraine
@@ -42,6 +59,7 @@ export function botAction(state: GameState): Action {
   if (state.pending) {
     let best: { target: string; col: number } | null = null;
     for (const t of attackTargets(state, state.pending.unitIds)) {
+      if (logisticsCost(side, t) > state.logistics) continue;
       const col = previewCombat(state, state.pending.unitIds, t).column;
       if (!best || col > best.col) best = { target: t, col };
     }
@@ -55,7 +73,9 @@ export function botAction(state: GameState): Action {
     if (u.side !== side || u.acted) continue;
     stacks.set(u.node, [...(stacks.get(u.node) ?? []), u]);
   }
-  const goalDist = distancesFrom(objectivesFor(state, side), side);
+  const goals = objectivesFor(state, side);
+  const distHeavy = distancesFrom(state, goals, side, true);
+  const distLight = state.blownBridges.length ? distancesFrom(state, goals, side, false) : distHeavy;
 
   let best: { score: number; action: Action } | null = null;
   const consider = (score: number, action: Action) => {
@@ -64,10 +84,25 @@ export function botAction(state: GameState): Action {
 
   for (const [node, stack] of stacks) {
     const ids = stack.map((u) => u.id);
+    const goalDist = stack.some((u) => HEAVY.includes(u.type)) ? distHeavy : distLight;
     if (supplied.has(node)) {
       for (const t of attackTargets(state, ids)) {
+        if (logisticsCost(side, t) > state.logistics) continue;
         const col = previewCombat(state, ids, t).column;
         if (col >= minColumn) consider(col * 10 + (GRAPH.isCity(t) ? 5 : 0), { type: 'attack', unitIds: ids, target: t });
+      }
+    }
+    // Ukraine blows bridges in the face of the enemy; Russia bridges them again.
+    if (side === 'UA' && BOT_DEMOLISH) {
+      for (const to of demolishTargets(state, ids[0])) {
+        const threatened = unitsAt(state, to, 'RU').length > 0 || GRAPH.neighbours(to).some((n) => unitsAt(state, n.id, 'RU').length > 0);
+        if (threatened) consider(25, { type: 'demolish', unitId: ids[0], to });
+      }
+    }
+    if (side === 'RU') {
+      for (const u of stack) {
+        const to = repairTargets(state, u.id)[0];
+        if (to) consider(22, { type: 'repair', unitId: u.id, to });
       }
     }
     // Ukrainian units already holding a threatened city stay and dig in.

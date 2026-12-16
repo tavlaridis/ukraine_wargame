@@ -70,6 +70,8 @@ export interface MapViewProps {
   /** Drawn above the locations (highlights, counters), below the click targets. */
   children?: ReactNode;
   hideLabels?: boolean;
+  /** Blown bridges, as "a|b" keys with the ids in sorted order. */
+  blownBridges?: string[];
 }
 
 function NodeMarker({ node, owner }: { node: MapNode; owner: Side }) {
@@ -289,9 +291,16 @@ export function MapView(props: MapViewProps) {
             <g key={`${e.a}-${e.b}-${i}`}>
               {sel && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ef6c00" strokeWidth={s.width + 6} opacity={0.7} />}
               <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash} />
-              {e.type === 'crossing' && (
-                <rect x={mx - 5} y={my - 5} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform={`rotate(45 ${mx} ${my})`} />
-              )}
+              {e.type === 'crossing' &&
+                (props.blownBridges?.includes(e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`) ? (
+                  <g>
+                    <title>Bridge blown</title>
+                    <circle cx={mx} cy={my} r={8} fill="#fff3e0" stroke="#b71c1c" strokeWidth={1.5} />
+                    <path d={`M${mx - 5} ${my - 5}L${mx + 5} ${my + 5}M${mx - 5} ${my + 5}L${mx + 5} ${my - 5}`} stroke="#b71c1c" strokeWidth={2.5} />
+                  </g>
+                ) : (
+                  <rect x={mx - 5} y={my - 5} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform={`rotate(45 ${mx} ${my})`} />
+                ))}
               {props.onEdgeClick && (
                 <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={12} data-edge={i} style={{ cursor: 'pointer' }} />
               )}
