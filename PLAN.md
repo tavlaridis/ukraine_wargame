@@ -15,7 +15,7 @@ All rules, art and data here are our own.
 
 - **Kyiv** = the Kyiv city node(s). Russia must occupy them, not merely surround them.
 - **Coastline cut** = Russia controls every node tagged `port`: Izmail, Odesa, Mykolaiv, Kherson, Berdiansk, Mariupol (Odesa is the hard one, which is the point).
-- **Donetsk/Luhansk** = a set of objective nodes in each oblast (e.g. Kramatorsk, Sloviansk, Sievierodonetsk, Lysychansk, Mariupol). Russia starts holding the 2014 separatist areas.
+- **Donetsk/Luhansk** = a set of objective nodes in each oblast (Starobilsk, Sievierodonetsk, Lysychansk, Sloviansk, Kramatorsk, Bakhmut). Mariupol counts only as a port, not as a Donbas objective (Angelo, 16 Dec 2026), so Russia can win through Kyiv without first taking the city that held out until May. Russia starts holding the 2014 separatist areas.
 - Optional later: a **points tiebreak** (cities held, units destroyed) so a narrow Ukrainian survival and a rout read differently.
 
 ## 1a. Design intent: a race before the front hardens
@@ -143,5 +143,5 @@ Settled with Angelo (16 Dec 2026):
 - **Clock:** 14 turns, one per day, with actions per day set by weather and initiative.
 - **Names:** real unit names.
 - **Map scale (milestone 2):** locations are placed geographically but nudged apart where the map is dense (Kyiv, the Donbas), like a board game map. Use the editor to adjust.
-- **Open for milestone 5:** Mariupol is both a Donbas objective and a port, and it is the objective Russia most often fails to take in bot games (it historically held until May). Options: weaken its garrison, drop it from the Donbas set, or give Russia a siege rule.
+- **Mariupol (decided 16 Dec 2026):** port only, not a Donbas objective. In bot games it held in every game while it was both, which blocked every Russian win.
 - **Balance:** a Bulge-style race. Russia needs a decisive first strike before Ukraine stabilises (see section 1a). Historically Russia had not taken Kyiv or Odesa by 9 March, so the Russian opening must be strong enough to make a win possible. Playtesting in milestone 5 tunes the numbers.
