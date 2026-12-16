@@ -69,15 +69,14 @@ const STEPS: Step[] = [
   },
   {
     title: 'Select a stack',
-    body: <p>Click a location with red Russian counters, for example Belgorod, on the border north of Kharkiv. Its units appear in the side panel, ticked.</p>,
+    body: <p>Click a location with red Russian counters, for example Belgorod, on the border north of Kharkiv. A box pops up beside it listing its units, ticked. Click the location again, or open map, to close it.</p>,
     task: { text: 'Click a location with Russian units.', done: (c) => c.selected.length > 0 || !!c.state.pending || ruDid(c, 'move', 'attack') },
-    focus: '.selection',
   },
   {
     title: 'Move',
     body: (
       <p>
-        Green rings show where the selected units can reach today. Untick units in the panel to send only some of them. Click a green
+        Green rings show where the selected units can reach today. Untick units in the box to send only some of them. Click a green
         location to move. That uses one of your actions.
       </p>
     ),

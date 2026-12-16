@@ -72,6 +72,19 @@ export interface MapViewProps {
   hideLabels?: boolean;
   /** Blown bridges, as "a|b" keys with the ids in sorted order. */
   blownBridges?: string[];
+  /** HTML drawn over the map (tooltips); gets a map-to-screen converter that follows zoom and pan. */
+  overlay?: (toScreen: (x: number, y: number) => ScreenPoint) => ReactNode;
+}
+
+export interface ScreenPoint {
+  /** Pixels from the map area's top-left corner. */
+  left: number;
+  top: number;
+  /** The map area's size in pixels. */
+  width: number;
+  height: number;
+  /** Map units to pixels at the current zoom. */
+  scale: number;
 }
 
 function NodeMarker({ node, owner }: { node: MapNode; owner: Side }) {
@@ -131,6 +144,31 @@ export function MapView(props: MapViewProps) {
     start: View;
     moved: boolean;
   } | null>(null);
+
+  // The board's size on screen, so the overlay can be placed over map points.
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const svg = svgRef.current!;
+    const measure = () => setSize({ w: svg.clientWidth, h: svg.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(svg);
+    return () => ro.disconnect();
+  }, []);
+
+  /** Map coordinates to pixels in the map area (matches preserveAspectRatio="xMidYMid meet"). */
+  function toScreen(x: number, y: number): ScreenPoint {
+    const scale = size.w && size.h ? Math.min(size.w / view.w, size.h / view.h) : 0;
+    const ox = (size.w - view.w * scale) / 2;
+    const oy = (size.h - view.h * scale) / 2;
+    return {
+      left: ox + (x - view.x) * scale,
+      top: oy + (y - view.y) * scale,
+      width: size.w,
+      height: size.h,
+      scale,
+    };
+  }
 
   const nodeById = new Map(map.nodes.map((n) => [n.id, n]));
   const owner = (n: MapNode): Side => control?.[n.id] ?? n.owner;
@@ -342,6 +380,7 @@ export function MapView(props: MapViewProps) {
           </circle>
         ))}
       </svg>
+      {props.overlay && size.w > 0 && props.overlay(toScreen)}
       <div className="zoom">
         <button onClick={() => zoomCentre(1 / 1.4)} title="Zoom in">
           +

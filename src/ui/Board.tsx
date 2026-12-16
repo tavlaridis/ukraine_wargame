@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { unitsAt, visibleNodes } from '../engine/game';
 import { GRAPH } from '../engine/graph';
 import type { GameState, Side, Unit } from '../engine/types';
 import { GAME_MAP } from '../data/map';
 import { COUNTER_H, COUNTER_W, Counter, SIDE_COLOURS, UnknownCounter } from './Counter';
-import { MapView } from './MapView';
+import { MapView, type ScreenPoint } from './MapView';
 
 interface Props {
   state: GameState;
@@ -17,6 +17,9 @@ interface Props {
   dropTargets: Set<string>;
   onNodeClick: (id: string) => void;
   onHover: (id: string | null) => void;
+  /** A click on open map, away from any location. */
+  onBackgroundClick?: () => void;
+  overlay?: (toScreen: (x: number, y: number) => ScreenPoint) => ReactNode;
 }
 
 interface Flash {
@@ -59,7 +62,19 @@ function useCombatBurst(state: GameState) {
   return burst;
 }
 
-export function Board({ state, viewer, selectedNode, selectedUnits, moveTargets, attackTargets, dropTargets, onNodeClick, onHover }: Props) {
+export function Board({
+  state,
+  viewer,
+  selectedNode,
+  selectedUnits,
+  moveTargets,
+  attackTargets,
+  dropTargets,
+  onNodeClick,
+  onHover,
+  onBackgroundClick,
+  overlay,
+}: Props) {
   const seen = viewer ? visibleNodes(state, viewer) : null;
   const flashes = useCaptureFlashes(state);
   const burst = useCombatBurst(state);
@@ -94,6 +109,8 @@ export function Board({ state, viewer, selectedNode, selectedUnits, moveTargets,
       onNodeClick={onNodeClick}
       onNodeHover={onHover}
       blownBridges={state.blownBridges}
+      onBackgroundClick={onBackgroundClick && (() => onBackgroundClick())}
+      overlay={overlay}
     >
       {GAME_MAP.nodes.map((n) => {
         const hl = attackTargets.has(n.id) ? '#e53935' : moveTargets.has(n.id) ? '#2e7d32' : dropTargets.has(n.id) ? '#ef6c00' : null;
