@@ -26,6 +26,7 @@ import type { Action, Difficulty, GameOptions, GameState, Side, Unit } from '../
 import { deserialiseGame, serialiseGame } from '../engine/save';
 import { REINFORCEMENTS } from '../data/units';
 import { Board } from './Board';
+import type { ScreenPoint } from './MapView';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 import { Editor } from './Editor';
 import { Replay } from './Replay';
@@ -260,6 +261,17 @@ function Game({ openEditor }: { openEditor: () => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || state.pending) return;
+      setSelectedNode(null);
+      setSelected([]);
+      setDropMode(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state.pending]);
+
   // The computer plays its side after a short pause, so its moves can be followed.
   // After a battle it waits longer, so the result can be read.
   useEffect(() => {
@@ -278,23 +290,40 @@ function Game({ openEditor }: { openEditor: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, cpuTurn, replaying]);
 
+  function closeSelection() {
+    setSelectedNode(null);
+    setSelected([]);
+    setDropMode(false);
+  }
+
   function onNodeClick(id: string) {
     setError(null);
     if (state.winner) return;
     if (cpuTurn) {
-      setSelectedNode(id);
-      setSelected([]);
+      if (selectedNode === id) closeSelection();
+      else {
+        setSelectedNode(id);
+        setSelected([]);
+      }
       return;
     }
     if (attackSet.has(id)) return act({ type: 'attack', unitIds: activeSelection, target: id });
     if (state.pending) return;
     if (dropSet.has(id)) return act({ type: 'airdrop', unitId: selected[0], to: id });
     if (moveTargets.has(id)) return act({ type: 'move', unitIds: selected, to: id });
+    const mine = unitsAt(state, id, state.active).filter((u) => !u.acted);
+    // Clicking the open location again, or any location that is not a target
+    // and holds none of your units, closes the selection.
+    if (selectedNode === id || (selectedNode && mine.length === 0)) return closeSelection();
     setSelectedNode(id);
     setDropMode(false);
-    const mine = unitsAt(state, id, state.active).filter((u) => !u.acted);
     setSelected(mine.map((u) => u.id));
     if (mine.length) play('select');
+  }
+
+  function onBackgroundClick() {
+    setError(null);
+    if (!state.pending) closeSelection();
   }
 
   function toggleUnit(id: string) {
@@ -346,6 +375,113 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const obj = objectiveStatus(state);
   const activeColour = SIDE_COLOURS[state.active];
 
+  const tipNode = state.pending ? state.pending.node : selectedNode;
+  const tooltip = (toScreen: (x: number, y: number) => ScreenPoint) => {
+    if (!tipNode || state.winner) return null;
+    const n = GRAPH.node(tipNode);
+    const p = toScreen(n.x, n.y);
+    // Beside the location, on the side that hides the fewest green/red targets; kept inside the map.
+    const W = 280;
+    const H = Math.min(state.pending ? 120 : 90 + nodeUnits.length * 48, p.height - 16);
+    const gap = Math.max(26 * p.scale, 18);
+    const clampX = (x: number) => Math.min(Math.max(x, 8), p.width - W - 8);
+    const clampY = (y: number) => Math.min(Math.max(y, 8), p.height - H - 8);
+    const spots = [
+      { side: 'right', left: p.left + gap, top: p.top - 40 },
+      { side: 'left', left: p.left - gap - W, top: p.top - 40 },
+      { side: 'below', left: p.left - W / 2, top: p.top + gap },
+      { side: 'above', left: p.left - W / 2, top: p.top - gap - H },
+    ].map((c) => {
+      const left = clampX(c.left);
+      const top = clampY(c.top);
+      let cost = 0;
+      for (const id of [...moveTargets, ...attackSet, ...dropSet, tipNode]) {
+        const t = GRAPH.node(id);
+        const q = toScreen(t.x, t.y);
+        if (q.left > left - 14 && q.left < left + W + 14 && q.top > top - 14 && q.top < top + H + 14) cost += id === tipNode ? 5 : 1;
+      }
+      // Being pushed away from the location by the map edge counts against a spot.
+      cost += (Math.abs(left - c.left) + Math.abs(top - c.top)) / 200;
+      return { side: c.side, left, top, cost };
+    });
+    const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a));
+    const { left, top } = spot;
+    return (
+      <div className="unit-tip" style={{ left, top, width: W, maxHeight: p.height - top - 8 }} onPointerDown={(e) => e.stopPropagation()}>
+        {!state.pending && (
+          <button className="tip-close" onClick={closeSelection} title="Close (Esc)">
+            ×
+          </button>
+        )}
+        {state.pending ? (
+          <>
+            <p className="hint">The units just moved next to the enemy. Click a red location to attack, or finish the action.</p>
+            <button onClick={() => act({ type: 'endActivation' })}>Don't attack</button>
+          </>
+        ) : selectedNode ? (
+          <>
+            <h3>
+              {GRAPH.node(selectedNode).name}{' '}
+              <span
+                className="owner"
+                style={{
+                  color: SIDE_COLOURS[state.control[selectedNode]].fill,
+                }}
+              >
+                ({sideName(state.control[selectedNode])})
+              </span>
+            </h3>
+            {nodeUnits.length === 0 && unknownCount === 0 && <p className="hint">No units here.</p>}
+            {unknownCount > 0 && (
+              <p className="hint">{unknownCount === 1 ? 'An enemy unit' : `${unknownCount} enemy units`} of unknown type (out of sight).</p>
+            )}
+            <ul className="unit-list">
+              {nodeUnits.map((u) => (
+                <UnitRow
+                  key={u.id}
+                  unit={u}
+                  checked={selected.includes(u.id)}
+                  selectable={u.side === state.active && !u.acted}
+                  inSupply={supplied[u.side].has(u.node)}
+                  onToggle={() => toggleUnit(u.id)}
+                />
+              ))}
+            </ul>
+            {selected.length > 0 && selectionOk && <p className="hint">{selectionOk}</p>}
+            {selected.length > 0 && !selectionOk && (
+              <p className="hint">
+                Click a <span className="g">green</span> location to move
+                {attackSet.size > 0 && (
+                  <>
+                    {' '}
+                    or a <span className="r">red</span> one to attack
+                  </>
+                )}
+                .
+              </p>
+            )}
+            {bridgesToBlow.map((to) => (
+              <button key={`b-${to}`} onClick={() => act({ type: 'demolish', unitId: single!, to })}>
+                Blow the bridge to {GRAPH.node(to).name} ({state.charges} left)
+              </button>
+            ))}
+            {bridgesToSpan.map((to) => (
+              <button key={`p-${to}`} onClick={() => act({ type: 'repair', unitId: single!, to })}>
+                Pontoon bridge to {GRAPH.node(to).name} (1 Logistics)
+              </button>
+            ))}
+            {canDrop && (
+              <button className={dropMode ? 'on' : ''} onClick={() => setDropMode((d) => !d)}>
+                {dropMode ? 'Cancel air assault' : 'Air assault (once per game)'}
+              </button>
+            )}
+          </>
+        ) : null}
+        {error && <p className="error">{error}</p>}
+      </div>
+    );
+  };
+
   if (replaying) return <Replay final={state} onExit={() => setReplaying(false)} />;
 
   return (
@@ -368,6 +504,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
           dropTargets={dropSet}
           onNodeClick={onNodeClick}
           onHover={setHover}
+          onBackgroundClick={onBackgroundClick}
+          overlay={tooltip}
         />
         {preview && hover && (
           <div className="odds-tip">
@@ -456,71 +594,13 @@ function Game({ openEditor }: { openEditor: () => void }) {
 
         <Upcoming day={state.day} />
 
-        <section className="selection">
-          {state.pending ? (
-            <>
-              <p className="hint">The units just moved next to the enemy. Click a red location to attack, or finish the action.</p>
-              <button onClick={() => act({ type: 'endActivation' })}>Don't attack</button>
-            </>
-          ) : selectedNode ? (
-            <>
-              <h3>
-                {GRAPH.node(selectedNode).name}{' '}
-                <span className="owner" style={{ color: SIDE_COLOURS[state.control[selectedNode]].fill }}>
-                  ({sideName(state.control[selectedNode])})
-                </span>
-              </h3>
-              {nodeUnits.length === 0 && unknownCount === 0 && <p className="hint">No units here.</p>}
-              {unknownCount > 0 && (
-                <p className="hint">
-                  {unknownCount === 1 ? 'An enemy unit' : `${unknownCount} enemy units`} of unknown type (out of sight).
-                </p>
-              )}
-              <ul className="unit-list">
-                {nodeUnits.map((u) => (
-                  <UnitRow
-                    key={u.id}
-                    unit={u}
-                    checked={selected.includes(u.id)}
-                    selectable={u.side === state.active && !u.acted}
-                    inSupply={supplied[u.side].has(u.node)}
-                    onToggle={() => toggleUnit(u.id)}
-                  />
-                ))}
-              </ul>
-              {selected.length > 0 && selectionOk && <p className="hint">{selectionOk}</p>}
-              {selected.length > 0 && !selectionOk && (
-                <p className="hint">
-                  Click a <span className="g">green</span> location to move
-                  {attackSet.size > 0 && (
-                    <>
-                      {' '}or a <span className="r">red</span> one to attack
-                    </>
-                  )}
-                  .
-                </p>
-              )}
-              {bridgesToBlow.map((to) => (
-                <button key={`b-${to}`} onClick={() => act({ type: 'demolish', unitId: single!, to })}>
-                  Blow the bridge to {GRAPH.node(to).name} ({state.charges} left)
-                </button>
-              ))}
-              {bridgesToSpan.map((to) => (
-                <button key={`p-${to}`} onClick={() => act({ type: 'repair', unitId: single!, to })}>
-                  Pontoon bridge to {GRAPH.node(to).name} (1 Logistics)
-                </button>
-              ))}
-              {canDrop && (
-                <button className={dropMode ? 'on' : ''} onClick={() => setDropMode((d) => !d)}>
-                  {dropMode ? 'Cancel air assault' : 'Air assault (once per game)'}
-                </button>
-              )}
-            </>
-          ) : (
-            <p className="hint">Click a location with your units to select them.</p>
-          )}
-          {error && <p className="error">{error}</p>}
-        </section>
+        {!state.pending && (
+          <section className="selection">
+            {!selectedNode && !state.pending && <p className="hint">Click a location with your units to see and select them.</p>}
+            {selectedNode && !state.pending && <p className="hint">Click the location again, or open map, to close its details.</p>}
+            {error && !tipNode && <p className="error">{error}</p>}
+          </section>
+        )}
 
         {!state.winner && (
           <div className="buttons">
