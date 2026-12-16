@@ -4,7 +4,7 @@ import type { GameState } from '../engine/types';
 
 /**
  * Time-of-day wheel: a 24-hour ring hanging upside down from the top of the map.
- * Only its lower two thirds (240°) show at once; the hour at the pointer, at the
+ * Only its lower half shows at once; the hour at the pointer, at the
  * bottom, is the current time. Time is driven by the game, not the real clock:
  * dawn (06:00) at the start of each day, dusk (18:00) when the last action is spent,
  * and each action spent by either side moves the wheel on by an equal share.
@@ -12,7 +12,7 @@ import type { GameState } from '../engine/types';
 
 const R = 140; // dial radius
 const BAND = 36; // width of the coloured hour band
-const CUT = R * 0.5; // the top edge: a chord hiding the upper 120° of the dial
+const CUT = 0; // the top edge runs through the centre: only the lower half shows
 const PAD = 4;
 const POINTER = 12;
 
@@ -70,7 +70,7 @@ export function TimeWheel({ state }: { state: GameState }) {
   const actionTicks = Array.from({ length: Math.max(0, dawnActions - 1) }, (_, i) => DAWN_HOUR + ((DUSK_HOUR - DAWN_HOUR) * (i + 1)) / dawnActions);
   const left = state.actionsLeft.RU + state.actionsLeft.UA;
 
-  // The dial hangs from the top edge, upside down: only its lower two thirds show,
+  // The dial hangs from the top edge, upside down: only its lower half shows,
   // and the hour at the bottom, under the pointer, is the time now.
   const w = 2 * (R + PAD);
   const top = -CUT;
