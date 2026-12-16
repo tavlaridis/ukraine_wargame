@@ -120,10 +120,15 @@ function HowToPlay() {
           attacked at 3:1 or better (4:1 for major cities), so a city falls only when its garrison is destroyed or overwhelmed.
           Encircled defenders get no such protection.
         </li>
+        <li>
+          <b>Retreat:</b> units next to the enemy can pull back one road to a location their side holds. It costs an action, and
+          weather and road type do not stop it (a blown bridge does).
+        </li>
         <li>Russia gets +1 column of air support in clear weather. Units that attacked are tired (half attack) until they rest a day.</li>
         <li>
-          Ukrainian units that do not move for a whole day dig in (−1 column to attack them); a position that takes a loss is no
-          longer dug in. From day {WESTERN_AID_DAY}, Western anti-tank weapons give −1 column against attacks that include a
+          <b>Digging in</b> is a free order: it costs no action. Units are dug in from dusk the day after the order (−1 column to
+          attack them). Moving, retreating or attacking loses it; defending does not, even with losses. Encircled units cannot dig
+          in. From day {WESTERN_AID_DAY}, Western anti-tank weapons give −1 column against attacks that include a
           Russian tank formation.
         </li>
       </ul>

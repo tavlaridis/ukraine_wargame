@@ -34,6 +34,10 @@ function label(action: Action): string {
       return 'bridge demolition';
     case 'repair':
       return 'pontoon bridge';
+    case 'digIn':
+      return 'dig-in order';
+    case 'retreat':
+      return 'retreat';
     case 'endActivation':
       return "decision not to attack";
     case 'pass':

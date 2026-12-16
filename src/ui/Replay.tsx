@@ -23,6 +23,10 @@ function describe(action: Action | null, before: GameState | null): string {
       return `${side} blows a bridge.`;
     case 'repair':
       return `${side} builds a pontoon bridge.`;
+    case 'digIn':
+      return `${side} orders ${action.unitIds.map(unit).join(', ')} to dig in.`;
+    case 'retreat':
+      return `${side} pulls ${action.unitIds.map(unit).join(', ')} back to ${GRAPH.node(action.to).name}.`;
     case 'endActivation':
       return `${side} does not attack.`;
     case 'pass':

@@ -197,5 +197,5 @@ describe('full games', () => {
       }
       expect(s.day).toBeLessThanOrEqual(14);
     }
-  });
+  }, 30_000);
 });

@@ -16,6 +16,7 @@ import {
   LAST_DAY,
   DEMOLITION_CHARGES,
   DEMOLITION_FIRST_DAY,
+  DIG_IN_DAYS,
   ENCIRCLED_DEFENCE,
   LOGISTICS_DAILY,
   LOGISTICS_FAR_RANGE,
@@ -473,6 +474,42 @@ export function holdColumn(state: GameState, target: string, defender: Side): nu
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/**
+ * Which of these units can be ordered to dig in now. Digging in is an order,
+ * not an action: it costs no action and the units may still act today, but
+ * moving or attacking cancels it. Encircled units cannot dig in.
+ */
+export function canDigIn(state: GameState, unitIds: string[]): string[] {
+  if (state.winner || state.pending) return [];
+  const home = suppliedNodes(state, state.active, true);
+  return unitIds.filter((id) => {
+    const u = state.units.find((x) => x.id === id);
+    return !!u && u.side === state.active && !u.dugIn && u.digInDay === undefined && home.has(u.node);
+  });
+}
+
+/**
+ * Where these units (all on one location next to the enemy) can retreat: one
+ * road back to a location their side holds, free of enemy units. Weather and
+ * road type do not stop a retreat, but a blown bridge does.
+ */
+export function retreatTargets(state: GameState, unitIds: string[]): string[] {
+  if (canActivate(state, unitIds) || state.pending) return [];
+  const units = unitIds.map((id) => getUnit(state, id));
+  const side = units[0].side;
+  const node = units[0].node;
+  if (!adjacentToEnemy(state, node, side)) return [];
+  return links(state, node)
+    .map((n) => n.id)
+    .filter(
+      (id) =>
+        state.control[id] === side &&
+        !enemyAt(state, id, side) &&
+        !(side === 'UA' && GRAPH.has(id, 'foreign')) &&
+        STACK_LIMIT - unitsAt(state, id, side).length >= units.length,
+    );
+}
+
 /** Can these units, chosen by the player, start a new action? */
 export function canActivate(state: GameState, unitIds: string[]): string | null {
   if (state.winner) return 'The game is over.';
@@ -510,6 +547,7 @@ export function applyAction(prev: GameState, action: Action): GameState {
         u.acted = true;
         u.movedToday = true;
         u.dugIn = false;
+        delete u.digInDay;
       }
       for (const n of path.slice(1)) takeControl(state, n, side);
       state.actionsLeft[side]--;
@@ -526,6 +564,8 @@ export function applyAction(prev: GameState, action: Action): GameState {
       u.acted = true;
       u.movedToday = true;
       u.airdropUsed = true;
+      u.dugIn = false;
+      delete u.digInDay;
       state.actionsLeft[side]--;
       u.node = action.to;
       takeControl(state, action.to, side);
@@ -583,6 +623,32 @@ export function applyAction(prev: GameState, action: Action): GameState {
       state.logistics -= REPAIR_COST;
       state.actionsLeft[side]--;
       log(state, `Russia: engineers with ${u.short} throw a pontoon bridge across to ${GRAPH.node(action.to).name}.`, { kind: 'event' });
+      break;
+    }
+    case 'digIn': {
+      if (state.pending) throw new Error('Finish the current action first.');
+      const ids = canDigIn(state, action.unitIds);
+      if (ids.length === 0) throw new Error('None of these units can dig in.');
+      for (const id of ids) getUnit(state, id).digInDay = state.day;
+      const units = ids.map((id) => getUnit(state, id));
+      const where = [...new Set(units.map((u) => GRAPH.node(u.node).name))].join(', ');
+      sideLog(state, side, units[0].node, `${sideName(side)}: ${units.map((u) => u.short).join(', ')} start digging in at ${where}.`, 'move');
+      // An order, not an action: the same side keeps the turn.
+      return state;
+    }
+    case 'retreat': {
+      if (!retreatTargets(state, action.unitIds).includes(action.to)) throw new Error('Those units cannot retreat there.');
+      const units = action.unitIds.map((id) => getUnit(state, id));
+      const from = units[0].node;
+      for (const u of units) {
+        u.node = action.to;
+        u.acted = true;
+        u.movedToday = true;
+        u.dugIn = false;
+        delete u.digInDay;
+      }
+      state.actionsLeft[side]--;
+      sideLog(state, side, from, `${sideName(side)}: ${units.map((u) => u.short).join(', ')} pull back from ${GRAPH.node(from).name} to ${GRAPH.node(action.to).name}.`, 'move');
       break;
     }
     case 'endActivation': {
@@ -692,12 +758,12 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
     a.acted = true;
     a.tired = true;
     a.dugIn = false;
+    delete a.digInDay;
   }
 
   inflictLosses(state, attackers, aLoss);
   inflictLosses(state, defenders, dLoss);
-  // A position that has been broken into is no longer dug in.
-  if (dLoss > 0) for (const d of defenders) d.dugIn = false;
+  // Defending, even with losses, does not cost a unit its trenches; being driven out does.
 
   let retreated = false;
   const survivors = unitsAt(state, target, other(side));
@@ -707,6 +773,7 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
       if (to) {
         d.node = to;
         d.dugIn = false;
+        delete d.digInDay;
         retreated = true;
         log(state, `${d.short} retreats to ${GRAPH.node(to).name}.`);
       } else {
@@ -781,12 +848,17 @@ function dusk(state: GameState) {
     }
   }
 
-  // Rest and digging in. Encircled units cannot dig in.
-  const uaSupplied = suppliedNodes(state, 'UA', true);
+  // Rest and digging in. Digging takes a full day; encircled units cannot dig in.
+  const home = { RU: suppliedNodes(state, 'RU', true), UA: suppliedNodes(state, 'UA', true) };
   for (const u of state.units) {
     if (!u.acted) u.tired = false;
-    if (u.side === 'UA' && !u.movedToday && uaSupplied.has(u.node)) u.dugIn = true;
-    if (u.side === 'UA' && !uaSupplied.has(u.node)) u.dugIn = false;
+    if (!home[u.side].has(u.node)) {
+      u.dugIn = false;
+      delete u.digInDay;
+    } else if (u.digInDay !== undefined && state.day >= u.digInDay + DIG_IN_DAYS) {
+      u.dugIn = true;
+      delete u.digInDay;
+    }
   }
 
   // Initiative shifts with the day's results.

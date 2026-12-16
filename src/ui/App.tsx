@@ -4,6 +4,7 @@ import {
   applyAction,
   attackTargets,
   canActivate,
+  canDigIn,
   demolishTargets,
   fmtInit,
   logFor,
@@ -13,13 +14,14 @@ import {
   previewCombat,
   reachableNodes,
   repairTargets,
+  retreatTargets,
   sideName,
   suppliedNodes,
   unitsAt,
   visibleNodes,
 } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { CRT, DATES, LAST_DAY, LOGISTICS_MAX, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { CRT, DATES, DIG_IN_DAYS, LAST_DAY, LOGISTICS_MAX, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
 import type { Action, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
@@ -113,6 +115,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [dropMode, setDropMode] = useState(false);
+  const [retreatMode, setRetreatMode] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   /** Arrival point under the mouse in the reinforcement ticker, marked on the map. */
   const [arrivalHover, setArrivalHover] = useState<string | null>(null);
@@ -193,22 +196,30 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const supplied = useMemo(() => ({ RU: suppliedNodes(state, 'RU'), UA: suppliedNodes(state, 'UA') }), [state]);
 
   const moveTargets = useMemo(() => {
-    if (state.pending || selectionOk || dropMode) return new Set<string>();
+    if (state.pending || selectionOk || dropMode || retreatMode) return new Set<string>();
     return new Set(reachableNodes(state, selected).keys());
-  }, [state, selected, selectionOk, dropMode]);
+  }, [state, selected, selectionOk, dropMode, retreatMode]);
 
   const attackSet = useMemo(() => {
-    if (!state.pending && (selectionOk || dropMode)) return new Set<string>();
+    if (!state.pending && (selectionOk || dropMode || retreatMode)) return new Set<string>();
     if (activeSelection.length === 0) return new Set<string>();
     const node = state.units.find((u) => u.id === activeSelection[0])?.node;
     if (!node || !supplied[state.active].has(node)) return new Set<string>();
     return new Set(attackTargets(state, activeSelection));
-  }, [state, activeSelection, selectionOk, dropMode, supplied]);
+  }, [state, activeSelection, selectionOk, dropMode, retreatMode, supplied]);
 
-  const dropSet = useMemo(() => {
+  const airdropSet = useMemo(() => {
     if (!dropMode || selectionOk || selected.length !== 1) return new Set<string>();
     return new Set(airdropTargets(state, selected[0]));
   }, [state, selected, selectionOk, dropMode]);
+
+  const retreatSet = useMemo(() => {
+    if (!retreatMode || selectionOk || state.pending) return new Set<string>();
+    return new Set(retreatTargets(state, selected));
+  }, [state, selected, selectionOk, retreatMode]);
+
+  // Orange targets on the map: air assault or retreat destinations.
+  const dropSet = retreatMode ? retreatSet : airdropSet;
 
   const preview = hover && attackSet.has(hover) ? previewCombat(state, activeSelection, hover) : null;
 
@@ -221,6 +232,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       soundsFor(before, action, next);
       setError(null);
       setDropMode(false);
+      setRetreatMode(false);
       if (next.pending) {
         setSelected(next.pending.unitIds);
         setSelectedNode(next.pending.node);
@@ -242,6 +254,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     setState(top.state);
     setError(null);
     setDropMode(false);
+    setRetreatMode(false);
     if (top.state.pending) {
       setSelected(top.state.pending.unitIds);
       setSelectedNode(top.state.pending.node);
@@ -269,6 +282,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setSelectedNode(null);
       setSelected([]);
       setDropMode(false);
+      setRetreatMode(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -296,6 +310,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     setSelectedNode(null);
     setSelected([]);
     setDropMode(false);
+    setRetreatMode(false);
   }
 
   function onNodeClick(id: string) {
@@ -311,6 +326,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     }
     if (attackSet.has(id)) return act({ type: 'attack', unitIds: activeSelection, target: id });
     if (state.pending) return;
+    if (retreatSet.has(id)) return act({ type: 'retreat', unitIds: selected, to: id });
     if (dropSet.has(id)) return act({ type: 'airdrop', unitId: selected[0], to: id });
     if (moveTargets.has(id)) return act({ type: 'move', unitIds: selected, to: id });
     const mine = unitsAt(state, id, state.active).filter((u) => !u.acted);
@@ -319,6 +335,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     if (selectedNode === id || (selectedNode && mine.length === 0)) return closeSelection();
     setSelectedNode(id);
     setDropMode(false);
+    setRetreatMode(false);
     setSelected(mine.map((u) => u.id));
     if (mine.length) play('select');
   }
@@ -331,6 +348,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
   function toggleUnit(id: string) {
     if (state.pending) return;
     setDropMode(false);
+    setRetreatMode(false);
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   }
 
@@ -350,6 +368,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     setSelectedNode(null);
     setError(null);
     setDropMode(false);
+    setRetreatMode(false);
     setHandoff(options.cpu ? null : fresh.active);
     setNotice(null);
   }
@@ -377,112 +396,198 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const obj = objectiveStatus(state);
   const activeColour = SIDE_COLOURS[state.active];
 
-  const tipNode = state.pending ? state.pending.node : selectedNode;
+  // A short summary of the location under the pointer; the full details and
+  // orders are in the unit panel on the right.
   const tooltip = (toScreen: (x: number, y: number) => ScreenPoint) => {
-    if (!tipNode || state.winner) return null;
-    const n = GRAPH.node(tipNode);
+    if (!hover || state.winner || attackSet.has(hover)) return null;
+    const n = GRAPH.node(hover);
     const p = toScreen(n.x, n.y);
-    // Beside the location, on the side that hides the fewest green/red targets; kept inside the map.
-    const W = 320;
-    const H = Math.min(state.pending ? 120 : 90 + nodeUnits.length * 48, p.height - 16);
-    const gap = Math.max(26 * p.scale, 18);
-    const clampX = (x: number) => Math.min(Math.max(x, 8), p.width - W - 8);
-    const clampY = (y: number) => Math.min(Math.max(y, 8), p.height - H - 64); // clear of the reinforcement ticker
-    const spots = [
-      { side: 'right', left: p.left + gap, top: p.top - 40 },
-      { side: 'left', left: p.left - gap - W, top: p.top - 40 },
-      { side: 'below', left: p.left - W / 2, top: p.top + gap },
-      { side: 'above', left: p.left - W / 2, top: p.top - gap - H },
-    ].map((c) => {
-      const left = clampX(c.left);
-      const top = clampY(c.top);
-      let cost = 0;
-      for (const id of [...moveTargets, ...attackSet, ...dropSet, tipNode]) {
-        const t = GRAPH.node(id);
-        const q = toScreen(t.x, t.y);
-        if (q.left > left - 14 && q.left < left + W + 14 && q.top > top - 14 && q.top < top + H + 14) cost += id === tipNode ? 5 : 1;
-      }
-      // Being pushed away from the location by the map edge counts against a spot.
-      cost += (Math.abs(left - c.left) + Math.abs(top - c.top)) / 200;
-      return { side: c.side, left, top, cost };
-    });
-    const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a));
-    const { left, top } = spot;
+    const all = unitsAt(state, hover);
+    const hidden = seen && !seen.has(hover);
+    const shown = hidden ? all.filter((u) => u.side === viewer) : all;
+    const unknown = all.length - shown.length;
+    const W = 220;
+    const left = Math.min(Math.max(p.left + Math.max(22 * p.scale, 16), 8), p.width - W - 8);
+    const top = Math.min(Math.max(p.top - 20, 8), p.height - 140);
     return (
-      <div className="unit-tip" style={{ left, top, width: W, maxHeight: p.height - top - 64 }} onPointerDown={(e) => e.stopPropagation()}>
-        {!state.pending && (
-          <button className="tip-close" onClick={closeSelection} title="Close (Esc)">
-            ×
-          </button>
-        )}
-        {state.pending ? (
-          <>
-            <p className="hint">The units just moved next to the enemy. Click a red location to attack, or finish the action.</p>
-            <button onClick={() => act({ type: 'endActivation' })}>Don't attack</button>
-          </>
-        ) : selectedNode ? (
-          <>
-            <h3>
-              {GRAPH.node(selectedNode).name}{' '}
-              <span
-                className="owner"
-                style={{
-                  color: SIDE_COLOURS[state.control[selectedNode]].fill,
-                }}
-              >
-                ({sideName(state.control[selectedNode])})
-              </span>
-            </h3>
-            {nodeUnits.length === 0 && unknownCount === 0 && <p className="hint">No units here.</p>}
-            {unknownCount > 0 && (
-              <p className="hint">{unknownCount === 1 ? 'An enemy unit' : `${unknownCount} enemy units`} of unknown type (out of sight).</p>
-            )}
-            <ul className="unit-list">
-              {nodeUnits.map((u) => (
-                <UnitRow
-                  key={u.id}
-                  unit={u}
-                  checked={selected.includes(u.id)}
-                  selectable={u.side === state.active && !u.acted}
-                  inSupply={supplied[u.side].has(u.node)}
-                  onToggle={() => toggleUnit(u.id)}
-                />
-              ))}
-            </ul>
-            {selected.length > 0 && selectionOk && <p className="hint">{selectionOk}</p>}
-            {selected.length > 0 && !selectionOk && (
-              <p className="hint">
-                Click a <span className="g">green</span> location to move
-                {attackSet.size > 0 && (
-                  <>
-                    {' '}
-                    or a <span className="r">red</span> one to attack
-                  </>
-                )}
-                .
-              </p>
-            )}
-            {bridgesToBlow.map((to) => (
-              <button key={`b-${to}`} onClick={() => act({ type: 'demolish', unitId: single!, to })}>
-                Blow the bridge to {GRAPH.node(to).name} ({state.charges} left)
-              </button>
-            ))}
-            {bridgesToSpan.map((to) => (
-              <button key={`p-${to}`} onClick={() => act({ type: 'repair', unitId: single!, to })}>
-                Pontoon bridge to {GRAPH.node(to).name} (1 Logistics)
-              </button>
-            ))}
-            {canDrop && (
-              <button className={dropMode ? 'on' : ''} onClick={() => setDropMode((d) => !d)}>
-                {dropMode ? 'Cancel air assault' : 'Air assault (once per game)'}
-              </button>
-            )}
-          </>
-        ) : null}
-        {error && <p className="error">{error}</p>}
+      <div className="unit-tip hover-tip" style={{ left, top, width: W }}>
+        <h3>
+          {n.name} <span className="owner" style={{ color: SIDE_COLOURS[state.control[hover]].fill }}>({sideName(state.control[hover])})</span>
+        </h3>
+        {shown.length === 0 && unknown === 0 && <div className="hint">No units</div>}
+        {shown.map((u) => (
+          <div key={u.id} className="tip-unit">
+            <span className="swatch" style={{ background: SIDE_COLOURS[u.side].fill }} />
+            {u.short}
+            <span className="tip-hp">
+              {u.steps}/{u.maxSteps}
+              {u.dugIn ? ' · dug in' : u.digInDay !== undefined ? ' · digging' : ''}
+            </span>
+          </div>
+        ))}
+        {unknown > 0 && <div className="hint">{unknown === 1 ? 'An enemy unit' : `${unknown} enemy units`} out of sight</div>}
       </div>
     );
   };
+
+  const panelNode = state.pending ? state.pending.node : selectedNode;
+  const ownHere = panelNode ? unitsAt(state, panelNode, state.active) : [];
+  const yourTurn = !cpuTurn && !state.winner;
+  const readyHere = ownHere.filter((u) => !u.acted);
+  const diggers = yourTurn && panelNode && !state.pending ? canDigIn(state, (selected.length ? selected : ownHere.map((u) => u.id))) : [];
+  const canRetreat = yourTurn && !state.pending && !selectionOk && retreatTargets(state, selected).length > 0;
+  const groupMp = selected.length ? Math.min(...selected.map((id) => state.units.find((u) => u.id === id)?.mp ?? 0)) : 0;
+
+  const unitPanel = (
+    <aside className="panel unit-panel">
+      {state.pending ? (
+        <section className="selection">
+          <h3>{GRAPH.node(state.pending.node).name}</h3>
+          <ul className="unit-list">
+            {state.pending.unitIds.map((id) => {
+              const u = state.units.find((x) => x.id === id);
+              return u ? <UnitRow key={id} unit={u} checked selectable={false} inSupply={supplied[u.side].has(u.node)} onToggle={() => {}} /> : null;
+            })}
+          </ul>
+          <p className="hint">The units just moved next to the enemy. Click a red location to attack, or finish the action.</p>
+          <button onClick={() => act({ type: 'endActivation' })}>Don't attack</button>
+        </section>
+      ) : selectedNode ? (
+        <section className="selection">
+          <h3>
+            {GRAPH.node(selectedNode).name}{' '}
+            <span className="owner" style={{ color: SIDE_COLOURS[state.control[selectedNode]].fill }}>
+              ({sideName(state.control[selectedNode])})
+            </span>
+            <button className="tip-close" onClick={closeSelection} title="Close (Esc)">
+              ×
+            </button>
+          </h3>
+          {nodeUnits.length === 0 && unknownCount === 0 && <p className="hint">No units here.</p>}
+          {unknownCount > 0 && (
+            <p className="hint">{unknownCount === 1 ? 'An enemy unit' : `${unknownCount} enemy units`} of unknown type (out of sight).</p>
+          )}
+          <ul className="unit-list">
+            {nodeUnits.map((u) => (
+              <UnitRow
+                key={u.id}
+                unit={u}
+                checked={selected.includes(u.id)}
+                selectable={yourTurn && u.side === state.active && !u.acted}
+                inSupply={supplied[u.side].has(u.node)}
+                onToggle={() => toggleUnit(u.id)}
+              />
+            ))}
+          </ul>
+
+          {yourTurn && readyHere.length > 0 && (
+            <div className="group-box">
+              <h4>Group</h4>
+              <p className="hint">
+                {selected.length === 0
+                  ? 'Tick units to group them. A group moves and attacks as one action.'
+                  : `${selected.length} unit${selected.length > 1 ? 's' : ''} grouped · moves ${groupMp} MP (the slowest unit's)`}
+              </p>
+              <div className="buttons">
+                <button
+                  onClick={() => {
+                    setSelected(readyHere.map((u) => u.id));
+                    setDropMode(false);
+                    setRetreatMode(false);
+                  }}
+                  disabled={selected.length === readyHere.length}
+                >
+                  Group all ({readyHere.length})
+                </button>
+                <button
+                  onClick={() => {
+                    setSelected([]);
+                    setDropMode(false);
+                    setRetreatMode(false);
+                  }}
+                  disabled={selected.length === 0}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+
+          {yourTurn && ownHere.length > 0 && (
+            <div className="orders">
+              <h4>Orders</h4>
+              {selected.length > 0 && selectionOk && <p className="hint">{selectionOk}</p>}
+              {selected.length > 0 && !selectionOk && !dropMode && !retreatMode && (
+                <p className="hint">
+                  Click a <span className="g">green</span> location to move
+                  {attackSet.size > 0 && (
+                    <>
+                      {' '}
+                      or a <span className="r">red</span> one to attack
+                    </>
+                  )}
+                  .
+                </p>
+              )}
+              <div className="order-buttons">
+                <button
+                  onClick={() => act({ type: 'digIn', unitIds: diggers })}
+                  disabled={diggers.length === 0}
+                  title={`Free order. Dug in from dusk ${DIG_IN_DAYS === 1 ? 'tomorrow' : `in ${DIG_IN_DAYS} days`}: attacks here are −1 column. Moving or attacking loses it; defending does not.`}
+                >
+                  Dig in{diggers.length ? ` (${diggers.length})` : ''}
+                </button>
+                {canRetreat && (
+                  <button
+                    className={retreatMode ? 'on' : ''}
+                    onClick={() => {
+                      setRetreatMode((r) => !r);
+                      setDropMode(false);
+                    }}
+                    title="Pull back one road to a location you hold. Costs an action; weather does not stop it."
+                  >
+                    {retreatMode ? 'Cancel retreat' : 'Retreat'}
+                  </button>
+                )}
+                {canDrop && (
+                  <button
+                    className={dropMode ? 'on' : ''}
+                    onClick={() => {
+                      setDropMode((d) => !d);
+                      setRetreatMode(false);
+                    }}
+                  >
+                    {dropMode ? 'Cancel air assault' : 'Air assault (once per game)'}
+                  </button>
+                )}
+                {bridgesToBlow.map((to) => (
+                  <button key={`b-${to}`} onClick={() => act({ type: 'demolish', unitId: single!, to })}>
+                    Blow the bridge to {GRAPH.node(to).name} ({state.charges} left)
+                  </button>
+                ))}
+                {bridgesToSpan.map((to) => (
+                  <button key={`p-${to}`} onClick={() => act({ type: 'repair', unitId: single!, to })}>
+                    Pontoon bridge to {GRAPH.node(to).name} (1 Logistics)
+                  </button>
+                ))}
+              </div>
+              {retreatMode && <p className="hint">Click an <span className="o">orange</span> location to pull back to.</p>}
+              {dropMode && <p className="hint">Click an <span className="o">orange</span> location for the air assault.</p>}
+              {ownHere.some((u) => u.digInDay !== undefined) && (
+                <p className="hint">Digging in: dug in from dusk on day {Math.min(...ownHere.filter((u) => u.digInDay !== undefined).map((u) => u.digInDay! + DIG_IN_DAYS))}, if they stay put.</p>
+              )}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="selection">
+          <h3>Units</h3>
+          <p className="hint">Click a location to see its units and give them orders.</p>
+        </section>
+      )}
+      {error && <p className="error">{error}</p>}
+    </aside>
+  );
 
   if (replaying) return <Replay final={state} onExit={() => setReplaying(false)} />;
 
@@ -532,7 +637,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
         )}
       </div>
 
-      <aside className="panel">
+      <aside className="panel game-panel">
         <header className="day-box">
           <div className="day">
             Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
@@ -596,14 +701,6 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <Objective label="Every port (cut the coast)" held={obj.ports.held} total={obj.ports.total} />
         </section>
 
-        {!state.pending && (
-          <section className="selection">
-            {!selectedNode && !state.pending && <p className="hint">Click a location with your units to see and select them.</p>}
-            {selectedNode && !state.pending && <p className="hint">Click the location again, or open map, to close its details.</p>}
-            {error && !tipNode && <p className="error">{error}</p>}
-          </section>
-        )}
-
         {!state.winner && (
           <div className="buttons">
             <button onClick={() => act({ type: 'pass' })} disabled={!!state.pending || cpuTurn}>
@@ -655,6 +752,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </button>
         </footer>
       </aside>
+
+      {unitPanel}
 
       {handoff && !state.winner && (
         <div className="overlay" onClick={() => setHandoff(null)}>
