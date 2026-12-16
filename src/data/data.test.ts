@@ -35,7 +35,7 @@ describe('map data', () => {
     expect(tagged('kyiv')).toEqual(['kyiv']);
     expect(tagged('port')).toEqual(['berdiansk', 'izmail', 'kherson', 'mariupol', 'mykolaiv', 'odesa']);
     expect(tagged('donbas')).toEqual(
-      ['bakhmut', 'kramatorsk', 'lysychansk', 'mariupol', 'sievierodonetsk', 'sloviansk', 'starobilsk'].sort(),
+      ['bakhmut', 'kramatorsk', 'lysychansk', 'sievierodonetsk', 'sloviansk', 'starobilsk'].sort(),
     );
   });
 
@@ -71,10 +71,16 @@ describe('order of battle', () => {
     for (const p of all) expect((p.unit.badge.mark ?? '').length).toBeLessThanOrEqual(3);
   });
 
-  it('fields a full roster for both sides', () => {
-    expect(SETUP.filter((p) => p.side === 'RU').length).toBeGreaterThanOrEqual(24);
-    expect(SETUP.filter((p) => p.side === 'UA').length).toBeGreaterThanOrEqual(24);
-    expect(REINFORCEMENTS.some((r) => r.side === 'RU')).toBe(true);
+  it('starts Russia big and Ukraine thin, with Ukraine catching up through reinforcements', () => {
+    const count = (side: 'RU' | 'UA', list: typeof all) => list.filter((p) => p.side === side).length;
+    const ruStart = count('RU', SETUP);
+    const uaStart = count('UA', SETUP);
+    expect(ruStart).toBeGreaterThanOrEqual(2.5 * uaStart);
+    expect(count('UA', REINFORCEMENTS)).toBeGreaterThan(uaStart);
+    expect(count('UA', REINFORCEMENTS)).toBeGreaterThan(3 * count('RU', REINFORCEMENTS));
+    // Most Russian manoeuvre units are infantry (motor rifle, airborne, proxies), not tanks.
+    const ru = SETUP.filter((p) => p.side === 'RU');
+    expect(ru.filter((p) => p.unit.type === 'armour').length).toBeLessThan(ru.length / 5);
     expect(REINFORCEMENTS.filter((r) => r.side === 'UA').every((r) => r.day >= 2)).toBe(true);
   });
 });

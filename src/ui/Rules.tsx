@@ -213,7 +213,8 @@ function Reinforcements() {
     <>
       <h2>Reinforcement schedule</h2>
       <p className="hint">
-        Russia has almost everything on the board on day 1. Ukraine's reserves arrive from the west from day 4.
+        Russia has almost everything on the board on day 1. Ukraine was caught by surprise: most of its brigades join the
+        fight over the first week, and Russia is racing to win before they arrive.
       </p>
       <table className="oob">
         <tbody>

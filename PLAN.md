@@ -15,13 +15,14 @@ All rules, art and data here are our own.
 
 - **Kyiv** = the Kyiv city node(s). Russia must occupy them, not merely surround them.
 - **Coastline cut** = Russia controls every node tagged `port`: Izmail, Odesa, Mykolaiv, Kherson, Berdiansk, Mariupol (Odesa is the hard one, which is the point).
-- **Donetsk/Luhansk** = a set of objective nodes in each oblast (e.g. Kramatorsk, Sloviansk, Sievierodonetsk, Lysychansk, Mariupol). Russia starts holding the 2014 separatist areas.
+- **Donetsk/Luhansk** = a set of objective nodes in each oblast (Starobilsk, Sievierodonetsk, Lysychansk, Sloviansk, Kramatorsk, Bakhmut). Mariupol counts only as a port, not as a Donbas objective (Angelo, 16 Dec 2026), so Russia can win through Kyiv without first taking the city that held out until May. Russia starts holding the 2014 separatist areas.
 - Optional later: a **points tiebreak** (cities held, units destroyed) so a narrow Ukrainian survival and a rout read differently.
 
 ## 1a. Design intent: a race before the front hardens
 
 Like the German drive in the Ardennes, the Russian opening is a gamble on speed. Russia starts with overwhelming strength, initiative and freedom of movement, and has to turn that into Kyiv or the coast before Ukraine **stabilises** and the war becomes a battle of attrition that Russia cannot win inside 14 days. Every system pushes the same way:
 
+- **Planned offensive vs. surprised defender (Angelo, 16 Dec 2026).** As in the Ardennes, the attacker starts organised and committed; the defender is caught by surprise and wins by reinforcing. Russia starts with the bigger army, mostly infantry (motor rifle armies and brigades, airborne, DPR/LPR proxies, Rosgvardia), with every staging area full on day 1. Ukraine starts with thin peacetime garrisons at the front and in its cities, and most of its brigades arrive over days 2–8 as a reinforcement stream, on top of daily Territorial Defence. Russia is racing those arrivals.
 - **Russia peaks on day 1 and declines.** Its units are at full strength and in supply on day 1 but get no new divisions until late. The Logistics pool shrinks the further units drive and refills slowly, so a stalled column loses steam.
 - **Initiative drifts to Ukraine.** Besides the swings from combat, the track moves 1 point toward Ukraine at the dawn of days 4, 8 and 11 ("the shock wears off"). Russia can only hold it by taking cities.
 - **Ukraine gets stronger every day.** Territorial Defence brigades appear in held cities from day 2, regular reserves arrive from the west from day 4, and from about day 6 **Western aid** (anti-tank weapons) gives Ukrainian defenders +1 column against armour.
@@ -83,8 +84,8 @@ Each day runs:
 **Supply (the heart of 2022).** A unit is in supply if it can trace a path of friendly or empty nodes to a supply source within N edges (Russia: border nodes in Russia, Belarus and Crimea; Ukraine: any friendly major city or the western map edge). Out of supply: can't attack, loses a step at each dusk. Russia also has a daily **Logistics pool** that units must spend to attack far from the border, so long thrusts stall unless the player pauses to build up, like the Kyiv convoy.
 
 **Asymmetry.**
-- Russia: strong opening (initiative at +3, no fog on day 1), airborne drop on Hostomel on day 1, more armour, a fixed reinforcement schedule.
-- Ukraine: fewer heavy units at start but **mobilisation**: each day gains Territorial Defence units in held cities, and can blow up bridges. Defence bonus in cities makes Kyiv, Kharkiv, Chernihiv and Mykolaiv tough nuts.
+- Russia: strong opening (initiative at +3, no fog on day 1), airborne drop on Hostomel on day 1, a much larger and mostly infantry army on the board from day 1, and only a couple of late reinforcements.
+- Ukraine: a thin start (12 brigades) but **mobilisation**: about 20 brigades arrive on a schedule over days 2–8, Territorial Defence units form daily in held cities, and Ukraine can blow up bridges. Defence bonus in cities makes Kyiv, Kharkiv, Chernihiv and Mykolaiv tough nuts.
 
 **Fog of war** (milestone 3): you see enemy units adjacent to yours; others show only as "unknown unit" markers.
 
@@ -129,7 +130,7 @@ Tone: units and places are real, so the game presents the history straight with 
 ## 6. Milestones
 
 1. **MVP: playable skeleton (hot-seat).** Vite/TS/React scaffold, engine with state + actions, ~30-node test map, 8–10 units a side, 14 days with weather, initiative and alternating actions, move + combat + simple supply + victory check. *Goal: two people can finish a game.*
-2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page. *Done: 103 locations, 26 Russian and 24 Ukrainian formations at start plus 12 scheduled reinforcements and 16 Territorial Defence brigades. Bot-vs-bot Russia still wins only ~2/40, almost always because Mariupol holds; that is a milestone 5 question (see below).*
+2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page. *Done: 103 locations, 26 Russian and 24 Ukrainian formations at start plus 12 scheduled reinforcements and 16 Territorial Defence brigades. Bot-vs-bot Russia still wins only ~2/40, almost always because Mariupol holds; that is a milestone 5 question (see below). After the opening rework (bigger Russian start, Ukrainian reinforcement stream) Kyiv falls in about 26 of 40 bot games but Mariupol holds in all 40, so Russia still wins 0/40.*
 3. **Depth.** Logistics pool, bridge demolition, fog of war, readiness, combat odds preview, turn log/replay.
 4. **Online play.** Small WebSocket server (or hosted realtime DB) relaying actions, game lobby by code, reconnect.
 5. **Polish & balance.** Playtesting, tuning so either side can win, sound, animations, tutorial. *Optional:* a simple AI opponent.
@@ -142,5 +143,5 @@ Settled with Angelo (16 Dec 2026):
 - **Clock:** 14 turns, one per day, with actions per day set by weather and initiative.
 - **Names:** real unit names.
 - **Map scale (milestone 2):** locations are placed geographically but nudged apart where the map is dense (Kyiv, the Donbas), like a board game map. Use the editor to adjust.
-- **Open for milestone 5:** Mariupol is both a Donbas objective and a port, and it is the objective Russia most often fails to take in bot games (it historically held until May). Options: weaken its garrison, drop it from the Donbas set, or give Russia a siege rule.
+- **Mariupol (decided 16 Dec 2026):** port only, not a Donbas objective. In bot games it held in every game while it was both, which blocked every Russian win.
 - **Balance:** a Bulge-style race. Russia needs a decisive first strike before Ukraine stabilises (see section 1a). Historically Russia had not taken Kyiv or Odesa by 9 March, so the Russian opening must be strong enough to make a win possible. Playtesting in milestone 5 tunes the numbers.
