@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   airdropTargets,
   applyAction,
@@ -9,6 +9,7 @@ import {
   logFor,
   newGame,
   objectiveStatus,
+  other,
   previewCombat,
   reachableNodes,
   repairTargets,
@@ -21,7 +22,7 @@ import { GRAPH } from '../engine/graph';
 import { CRT, DATES, LAST_DAY, LOGISTICS_MAX, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
-import type { Action, GameState, Side, Unit } from '../engine/types';
+import type { Action, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
 import { REINFORCEMENTS } from '../data/units';
 import { Board } from './Board';
@@ -30,8 +31,55 @@ import { Editor } from './Editor';
 import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
 import { Rules } from './Rules';
+import { isMuted, play, setMuted } from './sound';
+import { Tutorial, TUTORIAL_SEED } from './Tutorial';
 
 const SAVE_KEY = 'ukraine-wargame-save-v2';
+const SEEN_KEY = 'ukraine-wargame-welcomed';
+
+const DIFFICULTY_LABEL: Record<Difficulty, string> = {
+  easy: 'Easy: the computer plays loosely and gets one action a day fewer',
+  normal: 'Normal: the balanced game',
+  hard: 'Hard: the computer plays its best and gets one extra action a day',
+};
+
+/** Sound effects for what just happened. Under fog, the computer's unseen moves stay silent. */
+function soundsFor(before: GameState, action: Action, next: GameState) {
+  const cpu = next.options.cpu;
+  const human = cpu ? other(cpu) : null;
+  const actor = before.active;
+  const heard = (node: string) => !next.options.fog || !human || actor === human || visibleNodes(next, human).has(node);
+  switch (action.type) {
+    case 'move':
+      if (heard(action.to)) play('move');
+      break;
+    case 'airdrop':
+      if (heard(action.to)) play('airdrop');
+      break;
+    case 'repair':
+      if (heard(action.to)) play('move');
+      break;
+    case 'demolish':
+      play('bridge');
+      break;
+    case 'attack': {
+      const c = next.lastCombat;
+      play('attack');
+      if (c) {
+        setTimeout(() => {
+          if (c.attackerLosses + c.defenderLosses > 0) play('hit');
+          setTimeout(() => play(c.captured ? 'capture' : c.defenderLosses === 0 && !c.retreated ? 'repulse' : 'select'), 250);
+        }, 380);
+      }
+      break;
+    }
+  }
+  if (next.winner && !before.winner) {
+    setTimeout(() => play(!human || next.winner === human ? 'victory' : 'defeat'), 900);
+  } else if (next.day !== before.day) {
+    setTimeout(() => play('day'), 600);
+  }
+}
 
 function loadSaved(): GameState | null {
   try {
@@ -72,8 +120,34 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [replaying, setReplaying] = useState(false);
-  const [fogOption, setFogOption] = useState(true);
-  const [cpuOption, setCpuOption] = useState<Side | null>('UA');
+  const [muted, setMutedState] = useState(isMuted());
+  const [tutorial, setTutorial] = useState(false);
+  // The new-game dialog; 'welcome' is the first visit, which also offers the tutorial.
+  const [setup, setSetup] = useState<'welcome' | 'new' | null>(() => {
+    try {
+      return localStorage.getItem(SEEN_KEY) ? null : 'welcome';
+    } catch {
+      return null;
+    }
+  });
+  const [dayBanner, setDayBanner] = useState<number | null>(null);
+  const lastDay = useRef(state.day);
+
+  function toggleMute() {
+    setMuted(!muted);
+    setMutedState(!muted);
+  }
+
+  // A banner for each new day (hot-seat already shows the hand-over screen).
+  useEffect(() => {
+    if (state.day === lastDay.current) return;
+    const advanced = state.day === lastDay.current + 1;
+    lastDay.current = state.day;
+    if (!advanced || state.winner || !state.options.cpu) return;
+    setDayBanner(state.day);
+    const t = setTimeout(() => setDayBanner(null), 2400);
+    return () => clearTimeout(t);
+  }, [state.day, state.winner, state.options.cpu]);
 
   useEffect(() => {
     localStorage.setItem(SAVE_KEY, serialiseGame(state));
@@ -141,6 +215,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       const next = applyAction(state, action);
       setUndoStack((stack) => recordUndo(stack, before, action, next));
       setState(next);
+      soundsFor(before, action, next);
       setError(null);
       setDropMode(false);
       if (next.pending) {
@@ -153,6 +228,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       if (!next.winner && next.day !== before.day && !next.options.cpu) setHandoff(next.active);
     } catch (e) {
       setError((e as Error).message);
+      play('error');
     }
   }
 
@@ -185,8 +261,10 @@ function Game({ openEditor }: { openEditor: () => void }) {
   }, [undo]);
 
   // The computer plays its side after a short pause, so its moves can be followed.
+  // After a battle it waits longer, so the result can be read.
   useEffect(() => {
     if (!cpuTurn || replaying) return;
+    const pause = state.lastCombat ? 1500 : 550;
     const t = setTimeout(() => {
       try {
         act(botAction(state));
@@ -195,7 +273,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
         console.error(e);
         act({ type: 'pass' });
       }
-    }, 450);
+    }, pause);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, cpuTurn, replaying]);
@@ -216,6 +294,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     setDropMode(false);
     const mine = unitsAt(state, id, state.active).filter((u) => !u.acted);
     setSelected(mine.map((u) => u.id));
+    if (mine.length) play('select');
   }
 
   function toggleUnit(id: string) {
@@ -224,16 +303,30 @@ function Game({ openEditor }: { openEditor: () => void }) {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   }
 
-  const [confirmNew, setConfirmNew] = useState(false);
-
-  function restart() {
-    setConfirmNew(false);
-    setState(newGame(undefined, { fog: fogOption, cpu: cpuOption }));
+  function startGame(options: GameOptions, seed?: number) {
+    try {
+      localStorage.setItem(SEEN_KEY, '1');
+    } catch {
+      // ignore
+    }
+    setSetup(null);
+    const fresh = newGame(seed, options);
+    lastDay.current = fresh.day;
+    setState(fresh);
     setUndoStack([]);
     setReplaying(false);
     setSelected([]);
     setSelectedNode(null);
+    setError(null);
+    setDropMode(false);
+    setHandoff(options.cpu ? null : fresh.active);
+    setNotice(null);
+  }
+
+  function startTutorial() {
+    startGame({ fog: true, cpu: 'UA', difficulty: 'easy' }, TUTORIAL_SEED);
     setHandoff(null);
+    setTutorial(true);
   }
 
   const nodeUnitsAll = selectedNode ? unitsAt(state, selectedNode) : [];
@@ -258,6 +351,13 @@ function Game({ openEditor }: { openEditor: () => void }) {
   return (
     <div className="layout">
       <div className="map-area">
+        {tutorial && <Tutorial state={state} selected={activeSelection} onExit={() => setTutorial(false)} />}
+        {dayBanner && dayBanner === state.day && (
+          <div className="day-banner" key={dayBanner}>
+            <b>Day {state.day}</b>
+            {DATES[state.day - 1]} · {WEATHER_INFO[state.weather].label}
+          </div>
+        )}
         <Board
           state={state}
           viewer={viewer}
@@ -321,6 +421,11 @@ function Game({ openEditor }: { openEditor: () => void }) {
             Ukrainian demolition charges: {state.charges}
             {state.options.fog ? ' · Fog of war on' : ''}
           </div>
+          {cpu && (
+            <div className="difficulty" title={DIFFICULTY_LABEL[state.options.difficulty ?? 'normal']}>
+              Computer plays {sideName(cpu)} · {(state.options.difficulty ?? 'normal').replace(/^./, (c) => c.toUpperCase())}
+            </div>
+          )}
           {state.day >= WESTERN_AID_DAY && <div className="aid">Western anti-tank aid in effect</div>}
         </header>
 
@@ -332,12 +437,12 @@ function Game({ openEditor }: { openEditor: () => void }) {
               <button onClick={() => setReplaying(true)} disabled={!!state.noReplay} title={state.noReplay ? 'Saved before replays were recorded' : ''}>
                 Watch the replay
               </button>
-              <button onClick={restart}>New game</button>
+              <button onClick={() => setSetup('new')}>New game</button>
             </div>
           </div>
         ) : (
           <div className="turn-banner" style={{ background: activeColour.fill, color: activeColour.text }}>
-            {cpuTurn ? `${sideName(state.active)} (computer) is thinking…` : `${sideName(state.active)}'s action`}
+            {cpuTurn ? <span className="thinking">{sideName(state.active)} (computer) is thinking</span> : `${sideName(state.active)}'s action`}
           </div>
         )}
 
@@ -433,11 +538,11 @@ function Game({ openEditor }: { openEditor: () => void }) {
         )}
 
         {state.lastCombat && (
-          <section className="combat">
+          <section className="combat fresh" key={`combat-${state.history.length}`}>
             <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
             <div>
               {state.lastCombat.attack} vs {state.lastCombat.defence}, column {state.lastCombat.column}, rolled{' '}
-              <span className="die">{state.lastCombat.roll}</span>
+              <span className="die roll">{state.lastCombat.roll}</span>
             </div>
             <div>
               Attacker loses {state.lastCombat.attackerLosses}, defender loses {state.lastCombat.defenderLosses}
@@ -461,23 +566,11 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
             Map editor
           </button>
-          {confirmNew ? (
-            <>
-              <span>Abandon this game?</span>
-              <label className="check">
-                <input type="checkbox" checked={fogOption} onChange={(e) => setFogOption(e.target.checked)} /> Fog of war
-              </label>
-              <select value={cpuOption ?? 'none'} onChange={(e) => setCpuOption(e.target.value === 'none' ? null : (e.target.value as Side))}>
-                <option value="UA">You play Russia vs computer</option>
-                <option value="RU">You play Ukraine vs computer</option>
-                <option value="none">Two players, one screen</option>
-              </select>
-              <button onClick={restart}>Yes, start over</button>
-              <button onClick={() => setConfirmNew(false)}>No</button>
-            </>
-          ) : (
-            <button onClick={() => setConfirmNew(true)}>New game</button>
-          )}
+          <button onClick={startTutorial}>Tutorial</button>
+          <button onClick={() => setSetup('new')}>New game</button>
+          <button className="sound-toggle" onClick={toggleMute} title={muted ? 'Sound is off' : 'Sound is on'} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
+            {muted ? '🔇' : '🔊'}
+          </button>
         </footer>
       </aside>
 
@@ -492,6 +585,90 @@ function Game({ openEditor }: { openEditor: () => void }) {
         </div>
       )}
       {showRules && <Rules onClose={() => setShowRules(false)} />}
+      {setup && (
+        <SetupDialog
+          welcome={setup === 'welcome'}
+          initial={state.options}
+          onStart={(o) => {
+            setTutorial(false);
+            startGame(o);
+          }}
+          onTutorial={startTutorial}
+          onCancel={() => {
+            try {
+              localStorage.setItem(SEEN_KEY, '1');
+            } catch {
+              // ignore
+            }
+            setSetup(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Choose sides, difficulty and fog for a new game. On the first visit it also offers the tutorial. */
+function SetupDialog({
+  welcome,
+  initial,
+  onStart,
+  onTutorial,
+  onCancel,
+}: {
+  welcome: boolean;
+  initial: GameOptions;
+  onStart: (o: GameOptions) => void;
+  onTutorial: () => void;
+  onCancel: () => void;
+}) {
+  const [cpu, setCpu] = useState<Side | null>(initial.cpu);
+  const [difficulty, setDifficulty] = useState<Difficulty>(initial.difficulty ?? 'normal');
+  const [fog, setFog] = useState(initial.fog);
+  return (
+    <div className="overlay">
+      <div className="welcome" role="dialog" aria-label="New game">
+        <h2>{welcome ? 'Fourteen Days' : 'New game'}</h2>
+        {welcome ? (
+          <p>
+            Ukraine, 24 February 2022. Russia has fourteen days to take Kyiv or the whole coast, and the Donbas. Ukraine wins by holding on.
+            New to the game? The tutorial walks you through your first moves.
+          </p>
+        ) : (
+          <p>This abandons the game in progress.</p>
+        )}
+        <div className="setup">
+          <label>
+            Players
+            <select value={cpu ?? 'none'} onChange={(e) => setCpu(e.target.value === 'none' ? null : (e.target.value as Side))}>
+              <option value="UA">You play Russia vs the computer</option>
+              <option value="RU">You play Ukraine vs the computer</option>
+              <option value="none">Two players, one screen</option>
+            </select>
+          </label>
+          {cpu && (
+            <label title={DIFFICULTY_LABEL[difficulty]}>
+              Computer
+              <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as Difficulty)}>
+                <option value="easy">Easy</option>
+                <option value="normal">Normal</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+          )}
+          {cpu && <div className="difficulty">{DIFFICULTY_LABEL[difficulty]}</div>}
+          <label className="check">
+            <input type="checkbox" checked={fog} onChange={(e) => setFog(e.target.checked)} /> Fog of war
+          </label>
+        </div>
+        <div className="buttons">
+          {welcome && <button onClick={onTutorial}>Play the tutorial</button>}
+          <button className="primary" onClick={() => onStart({ fog, cpu, difficulty })}>
+            {welcome ? 'Start a game' : 'Start'}
+          </button>
+          <button onClick={onCancel}>{welcome ? 'Close' : 'Cancel'}</button>
+        </div>
+      </div>
     </div>
   );
 }

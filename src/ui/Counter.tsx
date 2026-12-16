@@ -185,10 +185,28 @@ export function BadgeIcon({ badge, x, y, s }: { badge: Badge; x: number; y: numb
   );
 }
 
-export function Counter({ unit, x, y, selected, faded }: { unit: Unit; x: number; y: number; selected?: boolean; faded?: boolean }) {
+export function Counter({
+  unit,
+  x,
+  y,
+  selected,
+  faded,
+  animate,
+}: {
+  unit: Unit;
+  x: number;
+  y: number;
+  selected?: boolean;
+  faded?: boolean;
+  /** Slide to a new position instead of jumping (CSS transition on the board). */
+  animate?: boolean;
+}) {
   const c = SIDE_COLOURS[unit.side];
+  const place = animate
+    ? { style: { transform: `translate(${x}px, ${y}px)` }, className: 'counter moving' }
+    : { transform: `translate(${x},${y})` };
   return (
-    <g transform={`translate(${x},${y})`} opacity={faded ? 0.55 : 1}>
+    <g {...place} opacity={faded ? 0.55 : 1}>
       <rect
         width={COUNTER_W}
         height={COUNTER_H}
