@@ -24,11 +24,11 @@ import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
 import type { Action, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
-import { REINFORCEMENTS } from '../data/units';
 import { Board } from './Board';
 import type { ScreenPoint } from './MapView';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 import { Editor } from './Editor';
+import { ReinforcementTicker } from './ReinforcementTicker';
 import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
 import { Rules } from './Rules';
@@ -385,7 +385,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const H = Math.min(state.pending ? 120 : 90 + nodeUnits.length * 48, p.height - 16);
     const gap = Math.max(26 * p.scale, 18);
     const clampX = (x: number) => Math.min(Math.max(x, 8), p.width - W - 8);
-    const clampY = (y: number) => Math.min(Math.max(y, 8), p.height - H - 8);
+    const clampY = (y: number) => Math.min(Math.max(y, 8), p.height - H - 64); // clear of the reinforcement ticker
     const spots = [
       { side: 'right', left: p.left + gap, top: p.top - 40 },
       { side: 'left', left: p.left - gap - W, top: p.top - 40 },
@@ -407,7 +407,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a));
     const { left, top } = spot;
     return (
-      <div className="unit-tip" style={{ left, top, width: W, maxHeight: p.height - top - 8 }} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="unit-tip" style={{ left, top, width: W, maxHeight: p.height - top - 64 }} onPointerDown={(e) => e.stopPropagation()}>
         {!state.pending && (
           <button className="tip-close" onClick={closeSelection} title="Close (Esc)">
             ×
@@ -507,6 +507,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           onBackgroundClick={onBackgroundClick}
           overlay={tooltip}
         />
+        {!state.winner && <ReinforcementTicker day={state.day} />}
         {preview && hover && (
           <div className="odds-tip">
             <b>Attack {GRAPH.node(hover).name}</b>
@@ -591,8 +592,6 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <Objective label="Kyiv" held={obj.kyiv.held} total={obj.kyiv.total} />
           <Objective label="Every port (cut the coast)" held={obj.ports.held} total={obj.ports.total} />
         </section>
-
-        <Upcoming day={state.day} />
 
         {!state.pending && (
           <section className="selection">
@@ -822,22 +821,6 @@ function WarDiary({ state, viewer }: { state: GameState; viewer: Side | null }) 
               ))}
           </ol>
           )}
-        </div>
-      ))}
-    </section>
-  );
-}
-
-/** Scheduled reinforcements due at the next dawn. */
-function Upcoming({ day }: { day: number }) {
-  const next = REINFORCEMENTS.filter((r) => r.day === day + 1);
-  if (next.length === 0 || day >= LAST_DAY) return null;
-  return (
-    <section className="upcoming">
-      <h3>Arriving tomorrow</h3>
-      {next.map((r) => (
-        <div key={r.unit.name} style={{ color: SIDE_COLOURS[r.side].fill }}>
-          {r.unit.short} at {GRAPH.node(r.node).name}
         </div>
       ))}
     </section>
