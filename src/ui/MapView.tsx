@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { COUNTRY_LABELS, GEOGRAPHY, OCCUPIED_DONBAS, RIVER_LABELS, SEA_LABELS } from '../data/geography';
 import { MAP_HEIGHT, MAP_WIDTH, project } from '../data/projection';
 import type { GameMap, MapNode, Side } from '../engine/types';
 import { SIDE_COLOURS } from './Counter';
+import { territoryCells } from './territory';
 
 // The board: background geography, roads and locations, with mouse-wheel zoom
 // and drag-to-pan. Used by both the game and the map editor.
@@ -38,6 +39,7 @@ const BG = {
   ),
   donbas: toPath(OCCUPIED_DONBAS),
 };
+const LAND_PATH = `${BG.ukraine} ${BG.crimea}`;
 
 export const EDGE_STYLE = {
   highway: { stroke: '#6b5a3a', width: 3.5, dash: undefined },
@@ -72,6 +74,8 @@ export interface MapViewProps {
   hideLabels?: boolean;
   /** Blown bridges, as "a|b" keys with the ids in sorted order. */
   blownBridges?: string[];
+  /** Locations the viewer can't see (fog of war); their land is drawn darkened. */
+  fogged?: Set<string>;
   /** HTML drawn over the map (tooltips); gets a map-to-screen converter that follows zoom and pan. */
   overlay?: (toScreen: (x: number, y: number) => ScreenPoint) => ReactNode;
 }
@@ -172,6 +176,20 @@ export function MapView(props: MapViewProps) {
 
   const nodeById = new Map(map.nodes.map((n) => [n.id, n]));
   const owner = (n: MapNode): Side => control?.[n.id] ?? n.owner;
+
+  // Each location's patch of land; Russian-held patches are tinted, fogged ones darkened.
+  const cells = useMemo(() => territoryCells(map.nodes), [map.nodes]);
+  const russianLand = map.nodes
+    .filter((n) => owner(n) === 'RU')
+    .map((n) => cells.get(n.id))
+    .filter(Boolean)
+    .join(' ');
+  const fogLand = props.fogged
+    ? [...props.fogged]
+        .map((id) => cells.get(id))
+        .filter(Boolean)
+        .join(' ')
+    : '';
 
   function toSvg(clientX: number, clientY: number) {
     const svg = svgRef.current!;
@@ -274,6 +292,16 @@ export function MapView(props: MapViewProps) {
             <rect width="14" height="14" fill="#b9d3e0" />
             <path d="M0 7 q3.5 -3 7 0 t7 0" fill="none" stroke="#a7c5d5" />
           </pattern>
+          <clipPath id="land">
+            <path d={LAND_PATH} />
+          </clipPath>
+          <pattern id="fog" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+            <rect width="12" height="12" fill="#2b3036" />
+            <line x1="0" y1="0" x2="0" y2="12" stroke="#6b737c" strokeWidth="2.5" />
+          </pattern>
+          <filter id="fog-soft" x="-5%" y="-5%" width="110%" height="110%">
+            <feGaussianBlur stdDeviation="7" />
+          </filter>
           <pattern id="occupied" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="9" height="9" fill="none" />
             <line x1="0" y1="0" x2="0" y2="9" stroke="#9e3b2f" strokeWidth="2" opacity="0.35" />
@@ -283,6 +311,11 @@ export function MapView(props: MapViewProps) {
         <path d={BG.neighbours} fill="#d3c9b0" stroke="#8d7f62" strokeWidth={1.2} />
         <path d={BG.ukraine} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
         <path d={BG.crimea} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
+        {russianLand && (
+          <g clipPath="url(#land)" pointerEvents="none">
+            <path d={russianLand} fill={SIDE_COLOURS.RU.fill} opacity={0.3} />
+          </g>
+        )}
         <path d={BG.crimea} fill="url(#occupied)" />
         <path d={BG.donbas} fill="url(#occupied)" stroke="#9e3b2f" strokeWidth={1.5} strokeDasharray="6 4" opacity={0.9} />
         <path d={BG.oblasts} fill="none" stroke="#b4a582" strokeWidth={1} strokeDasharray="4 3" />
@@ -345,6 +378,12 @@ export function MapView(props: MapViewProps) {
             </g>
           );
         })}
+
+        {fogLand && (
+          <g clipPath="url(#land)" pointerEvents="none" className="fog-layer">
+            <path d={fogLand} fill="url(#fog)" opacity={0.36} filter="url(#fog-soft)" />
+          </g>
+        )}
 
         {map.nodes.map((n) => (
           <NodeMarker key={n.id} node={n} owner={owner(n)} />

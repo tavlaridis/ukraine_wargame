@@ -79,6 +79,11 @@ export function Board({
   overlay,
 }: Props) {
   const seen = viewer ? visibleNodes(state, viewer) : null;
+  // Against the computer, show on the map itself what the human can't see.
+  const fogged =
+    seen && state.options.fog && state.options.cpu
+      ? new Set(GAME_MAP.nodes.filter((n) => !seen.has(n.id)).map((n) => n.id))
+      : undefined;
   const flashes = useCaptureFlashes(state);
   const burst = useCombatBurst(state);
 
@@ -112,6 +117,7 @@ export function Board({
       onNodeClick={onNodeClick}
       onNodeHover={onHover}
       blownBridges={state.blownBridges}
+      fogged={fogged}
       onBackgroundClick={onBackgroundClick && (() => onBackgroundClick())}
       overlay={overlay}
     >
