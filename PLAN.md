@@ -35,10 +35,10 @@ The target feel is: days 1–4 are fluid, with breakthroughs and encirclements; 
 
 **TypeScript + Vite, rendered in the browser with SVG, no backend for the MVP.**
 
-- **Game engine** (`src/engine/`): pure TypeScript, no UI. State in, action in, new state out. A seeded RNG keeps every game replayable and makes later online play and undo trivial.
+- **Game engine** (`src/engine/`): pure TypeScript, no UI. State in, action in, new state out. A seeded RNG keeps every game replayable and makes replay and undo trivial.
 - **UI** (`src/ui/`): React + SVG map. SVG makes nodes, roads and unit counters clickable and zoomable without a game engine.
 - **Data** (`src/data/`): map nodes/edges, units and setup as JSON, so balance tweaks need no code.
-- **Multiplayer**: MVP is **hot-seat** (two people, one screen) with save/load to a file. Online play comes later by sending the same actions over a small WebSocket server (or a hosted realtime DB), since the engine is already action-based.
+- **Players**: one human against the computer (either side), or **hot-seat** (two people, one screen), with save/load to a file. No online play (dropped, Angelo, 16 Dec 2026).
 - **Tests**: Vitest on the engine (combat odds, supply tracing, victory checks).
 - **Hosting**: GitHub Pages, free and deploys from this repo.
 
@@ -89,6 +89,8 @@ Each day runs:
 
 **Fog of war** (milestone 3): you see enemy units adjacent to yours; others show only as "unknown unit" markers.
 
+**Encirclement** (milestone 5): defenders that cannot trace supply to their home sources (Russian depots, the Ukrainian western rear) defend at half strength, cannot dig in and cannot refuse a retreat in a city. Kyiv feeds its own garrison, but once Russia sits on all four roads into it (Hostomel, Makariv, Vasylkiv, Brovary) it is under siege. This is how Kyiv can fall; keeping one road open is Ukraine's main job.
+
 ## 5. Unit roster (starting draft)
 
 Historical formation names with our own insignia (NATO-style type symbol + a simple badge). Russian units are armies/divisions, Ukrainian units brigades, so counts roughly balance. The order of battle needs a research pass before it is final.
@@ -132,14 +134,15 @@ Tone: units and places are real, so the game presents the history straight with 
 1. **MVP: playable skeleton (hot-seat).** Vite/TS/React scaffold, engine with state + actions, ~30-node test map, 8–10 units a side, 14 days with weather, initiative and alternating actions, move + combat + simple supply + victory check. *Goal: two people can finish a game.*
 2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page. *Done: 103 locations, 26 Russian and 24 Ukrainian formations at start plus 12 scheduled reinforcements and 16 Territorial Defence brigades. Bot-vs-bot Russia still wins only ~2/40, almost always because Mariupol holds; that is a milestone 5 question (see below). After the opening rework (bigger Russian start, Ukrainian reinforcement stream) Kyiv falls in about 26 of 40 bot games but Mariupol holds in all 40, so Russia still wins 0/40.*
 3. **Depth.** Logistics pool, bridge demolition, fog of war, readiness, combat odds preview, turn log/replay. *Done: Logistics pool (attacks far from the border cost points; running dry costs initiative), bridge demolition (3 Ukrainian charges from day 2, Russian pontoon repairs), fog of war (stacks visible, identities only next to your units; Russia sees all on day 1 and further in clear weather), odds pop-up with the six die results, war diary by day filtered by fog, full-game replay, undo for moves (never for attacks or anything that revealed enemy units), and Human vs computer as the default mode. Bot-vs-bot Russia wins 15/40 (was 25/40). Most earlier Russian wins came from the Ukrainian bot leaving Kyiv empty on day 1; with Kyiv garrisoned Russia wins about 2/40 even under milestone 2 rules. Angelo (16 Dec 2026): ship now, Russia may be slightly unfavoured, rebalance in milestone 5 after fixing the bot.*
-4. **Online play.** Small WebSocket server (or hosted realtime DB) relaying actions, game lobby by code, reconnect.
-5. **Polish & balance.** Playtesting, tuning so either side can win, sound, animations, tutorial. *Optional:* a simple AI opponent.
+4. ~~**Online play.**~~ *Dropped (Angelo, 16 Dec 2026): the game is played against the computer or hot-seat on one screen.*
+5. **Balance & computer opponent.** *Done: a new computer opponent that plays either side (it scores every legal move, attack, air assault and bridge action; Russia drives concentrated stacks at what it still needs and grows bolder as the days run out; Ukraine keeps Kyiv and the roads into it held, guards its last Donbas objectives, feeds reinforcements to the worst gaps and otherwise stays put to dig in). New rules: **encirclement** (defenders cut off from home supply fight at half defence and cannot refuse a retreat; a major city cut off from the western rear is under siege), **air assaults onto airfields** up to 5 roads away (Hostomel and Vasylkiv), a **dug-in position that takes a loss is broken**, Western anti-tank weapons now only blunt attacks that include tank formations, Russian supply range 5 (was 4), and Russian formations +1 attack (Bulge principle: Russia starts bigger). Bot-vs-bot over 100 games: Russia wins 22/100, almost always by taking Kyiv after closing the ring around it. The new bots beat the old ones from both sides (new Russia vs old Ukraine 72/100; old Russia vs new Ukraine 0/100).*
+6. **Polish (next).** Sound, animations, tutorial, difficulty levels for the computer.
 
 ## 7. Decisions
 
 Settled with Angelo (16 Dec 2026):
 - **Stack:** web game (TypeScript + React + SVG).
-- **Players:** hot-seat, two players on one screen. Online play stays a later milestone. Human vs computer is the default mode (Angelo, 16 Dec 2026).
+- **Players:** human vs computer is the default (human Russia vs computer Ukraine), and the human can pick either side; hot-seat for two players on one screen. No online play (Angelo, 16 Dec 2026).
 - **Clock:** 14 turns, one per day, with actions per day set by weather and initiative.
 - **Names:** real unit names.
 - **Map scale (milestone 2):** locations are placed geographically but nudged apart where the map is dense (Kyiv, the Donbas), like a board game map. Use the editor to adjust.

@@ -3,8 +3,9 @@ import type { UnitType, Weather } from './types';
 
 export const LAST_DAY = 14;
 export const STACK_LIMIT = 3;
-export const RU_SUPPLY_RANGE = 4; // edges from a Russian depot
+export const RU_SUPPLY_RANGE = 5; // edges from a Russian depot
 export const AIRDROP_RANGE = 3; // edges an air assault can jump
+export const AIRFIELD_DROP_RANGE = 5; // edges an air assault can jump onto an airfield
 export const WESTERN_AID_DAY = 6;
 export const INITIATIVE_DRIFT_DAYS = [4, 8, 11];
 
@@ -21,6 +22,8 @@ export const DEMOLITION_FIRST_DAY = 2;
 /** Fog of war: how many roads out each side can see. Russia's air reconnaissance sees further in clear weather. */
 export const SIGHT_RANGE = 1;
 export const RU_AIR_RECON_RANGE = 2;
+/** Defence multiplier for out-of-supply defenders (encircled pockets wither). */
+export const ENCIRCLED_DEFENCE = 0.5;
 /** Logistics points a pontoon bridge costs Russian engineers. */
 export const REPAIR_COST = 1;
 
