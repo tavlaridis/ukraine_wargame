@@ -1,0 +1,132 @@
+// Core data types for the rules engine. The engine is pure: no DOM, no React.
+
+export type Side = 'RU' | 'UA';
+
+export type NodeTag =
+  | 'city' // defence ×1.5
+  | 'major_city' // defence ×2
+  | 'port' // counts toward cutting the coastline
+  | 'kyiv' // capture-Kyiv victory objective
+  | 'donbas' // Donetsk / Luhansk objective
+  | 'supply_ru' // Russian supply source (border depots)
+  | 'supply_ua' // Ukrainian supply source (western rear)
+  | 'foreign' // Russia / Belarus: Ukrainian units may not enter
+  | 'airfield';
+
+export interface MapNode {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  tags: NodeTag[];
+  /** Who controls the node at the start of the game. */
+  owner: Side;
+}
+
+export type EdgeType = 'highway' | 'road' | 'minor' | 'crossing';
+
+export interface MapEdge {
+  a: string;
+  b: string;
+  type: EdgeType;
+}
+
+export interface GameMap {
+  nodes: MapNode[];
+  edges: MapEdge[];
+}
+
+export type UnitType =
+  | 'armour'
+  | 'mech'
+  | 'motor'
+  | 'airborne'
+  | 'marines'
+  | 'territorial'
+  | 'guard';
+
+export interface Unit {
+  id: string;
+  name: string;
+  /** Short label printed on the counter. */
+  short: string;
+  side: Side;
+  type: UnitType;
+  attack: number; // attack at full strength
+  defence: number; // defence at full strength
+  mp: number; // movement points
+  steps: number;
+  maxSteps: number;
+  node: string;
+  /** Activated today (moved or attacked). */
+  acted: boolean;
+  /** Attacked yesterday or today and has not rested: attack halved. */
+  tired: boolean;
+  /** Has not moved for a full day: +1 defence column. Ukraine only. */
+  dugIn: boolean;
+  /** Moved at any point today (used for digging in). */
+  movedToday: boolean;
+  /** Airborne units may make one air assault per game. */
+  airdropUsed?: boolean;
+}
+
+export type Weather = 'clear' | 'overcast' | 'rain' | 'mud';
+
+export interface CombatReport {
+  attackerSide: Side;
+  target: string;
+  from: string;
+  attack: number;
+  defence: number;
+  column: string;
+  roll: number;
+  attackerLosses: number;
+  defenderLosses: number;
+  retreated: boolean;
+  captured: boolean;
+  modifiers: string[];
+}
+
+export interface DayStats {
+  ruCitiesTaken: number;
+  uaCitiesTaken: number;
+  ruUnitsLost: number;
+  uaUnitsLost: number;
+  ruFailedAttacks: number;
+}
+
+export interface Pending {
+  /** Units that just moved and may still attack as part of the same action. */
+  unitIds: string[];
+  node: string;
+}
+
+export interface GameState {
+  seed: number;
+  rng: number; // current RNG state
+  day: number; // 1..14
+  weather: Weather;
+  /** -3 (Ukraine) … +3 (Russia). */
+  initiative: number;
+  actionsLeft: Record<Side, number>;
+  passed: Record<Side, boolean>;
+  active: Side;
+  pending: Pending | null;
+  units: Unit[];
+  control: Record<string, Side>;
+  log: string[];
+  lastCombat: CombatReport | null;
+  stats: DayStats;
+  /** Index into the Territorial Defence spawn list. */
+  tdSpawned: number;
+  nextUnitNumber: number;
+  winner: Side | null;
+  winReason: string | null;
+}
+
+export type Action =
+  | { type: 'move'; unitIds: string[]; to: string }
+  | { type: 'attack'; unitIds: string[]; target: string }
+  | { type: 'airdrop'; unitId: string; to: string }
+  | { type: 'endActivation' }
+  | { type: 'pass' };

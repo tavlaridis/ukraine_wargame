@@ -1,0 +1,692 @@
+// The rules engine: state in, action in, new state out. No UI code here.
+import { REINFORCEMENTS, SETUP, TD_STATS, TERRITORIAL_DEFENCE, makeUnit } from '../data/units';
+import { GRAPH } from './graph';
+import { nextRandom, rollD6 } from './rng';
+import {
+  AIRDROP_RANGE,
+  CRT,
+  CITY_HOLD_COLUMN,
+  CRT_COLUMNS,
+  DATES,
+  EDGE_COST,
+  HEAVY,
+  INITIATIVE_DRIFT_DAYS,
+  LAST_DAY,
+  MAJOR_CITY_HOLD_COLUMN,
+  RU_SUPPLY_RANGE,
+  STACK_LIMIT,
+  WEATHER_INFO,
+  WESTERN_AID_DAY,
+  oddsColumn,
+  weatherWeights,
+} from './rules';
+import type { Action, CombatReport, GameState, Side, Unit, Weather } from './types';
+
+export const other = (s: Side): Side => (s === 'RU' ? 'UA' : 'RU');
+export const sideName = (s: Side): string => (s === 'RU' ? 'Russia' : 'Ukraine');
+
+const emptyStats = () => ({
+  ruCitiesTaken: 0,
+  uaCitiesTaken: 0,
+  ruUnitsLost: 0,
+  uaUnitsLost: 0,
+  ruFailedAttacks: 0,
+});
+
+// ---------------------------------------------------------------------------
+// Setup
+
+export function newGame(seed = Date.now() % 2147483647): GameState {
+  const control: Record<string, Side> = {};
+  for (const n of GRAPH.nodes.values()) control[n.id] = n.owner;
+  const units = SETUP.map((p, i) => makeUnit(`u${i + 1}`, p));
+  const state: GameState = {
+    seed,
+    rng: seed,
+    day: 1,
+    weather: 'clear', // 24 February: cold and clear, the invasion's best day
+    initiative: 3,
+    actionsLeft: { RU: 0, UA: 0 },
+    passed: { RU: false, UA: false },
+    active: 'RU',
+    pending: null,
+    units,
+    control,
+    log: [],
+    lastCombat: null,
+    stats: emptyStats(),
+    tdSpawned: 0,
+    nextUnitNumber: units.length + 1,
+    winner: null,
+    winReason: null,
+  };
+  log(state, `— Day 1, ${DATES[0]} — The invasion begins. ${WEATHER_INFO.clear.label}.`);
+  setDailyActions(state);
+  return state;
+}
+
+function log(state: GameState, line: string) {
+  state.log.push(line);
+}
+
+function setDailyActions(state: GameState) {
+  const base = WEATHER_INFO[state.weather].actions;
+  state.actionsLeft = {
+    RU: base + Math.max(0, state.initiative),
+    UA: base + Math.max(0, -state.initiative),
+  };
+  state.passed = { RU: false, UA: false };
+  state.active = state.initiative >= 0 ? 'RU' : 'UA';
+  log(
+    state,
+    `Actions today: Russia ${state.actionsLeft.RU}, Ukraine ${state.actionsLeft.UA}. ${sideName(state.active)} moves first.`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Queries used by both the engine and the UI
+
+export const unitsAt = (state: GameState, node: string, side?: Side): Unit[] =>
+  state.units.filter((u) => u.node === node && (!side || u.side === side));
+
+export const getUnit = (state: GameState, id: string): Unit => {
+  const u = state.units.find((x) => x.id === id);
+  if (!u) throw new Error(`Unknown unit ${id}`);
+  return u;
+};
+
+const enemyAt = (state: GameState, node: string, side: Side) => unitsAt(state, node, other(side)).length > 0;
+
+const adjacentToEnemy = (state: GameState, node: string, side: Side) =>
+  GRAPH.neighbours(node).some((n) => enemyAt(state, n.id, side));
+
+/** Nodes a side's supply line can pass through. Enemy-held cities block supply. */
+function supplyPassable(state: GameState, node: string, side: Side): boolean {
+  if (enemyAt(state, node, side)) return false;
+  if (side === 'UA' && GRAPH.has(node, 'foreign')) return false;
+  if (state.control[node] !== side && GRAPH.isCity(node)) return false;
+  return true;
+}
+
+/** All nodes in supply for a side (BFS from its sources). */
+export function suppliedNodes(state: GameState, side: Side): Set<string> {
+  const dist = new Map<string, number>();
+  const queue: string[] = [];
+  for (const n of GRAPH.nodes.values()) {
+    const isSource =
+      side === 'RU'
+        ? n.tags.includes('supply_ru')
+        : n.tags.includes('supply_ua') || (n.tags.includes('major_city') && state.control[n.id] === 'UA');
+    if (isSource && supplyPassable(state, n.id, side)) {
+      dist.set(n.id, 0);
+      queue.push(n.id);
+    }
+  }
+  const range = side === 'RU' ? RU_SUPPLY_RANGE : Infinity;
+  while (queue.length) {
+    const cur = queue.shift()!;
+    const d = dist.get(cur)!;
+    if (d >= range) continue;
+    for (const nb of GRAPH.neighbours(cur)) {
+      if (dist.has(nb.id) || !supplyPassable(state, nb.id, side)) continue;
+      dist.set(nb.id, d + 1);
+      queue.push(nb.id);
+    }
+  }
+  return new Set(dist.keys());
+}
+
+export function inSupply(state: GameState, unit: Unit): boolean {
+  return suppliedNodes(state, unit.side).has(unit.node);
+}
+
+function canUseEdge(state: GameState, type: keyof typeof EDGE_COST, heavy: boolean): number | null {
+  let cost: number = EDGE_COST[type];
+  if (state.weather === 'rain') {
+    if (type === 'minor' && heavy) return null;
+    if (type === 'road' || type === 'crossing') cost += 1;
+  }
+  if (state.weather === 'mud' && heavy && type !== 'highway') return null;
+  return cost;
+}
+
+/**
+ * Nodes the given units (all on the same node) can move to this action,
+ * with the path to each. Movement uses the slowest unit's MP.
+ */
+export function reachableNodes(state: GameState, unitIds: string[]): Map<string, string[]> {
+  const result = new Map<string, string[]>();
+  if (unitIds.length === 0) return result;
+  const units = unitIds.map((id) => getUnit(state, id));
+  const side = units[0].side;
+  const start = units[0].node;
+  const mp = Math.min(...units.map((u) => u.mp));
+  const heavy = units.some((u) => HEAVY.includes(u.type));
+
+  const best = new Map<string, { cost: number; path: string[] }>([[start, { cost: 0, path: [start] }]]);
+  const open = [start];
+  while (open.length) {
+    open.sort((a, b) => best.get(a)!.cost - best.get(b)!.cost);
+    const cur = open.shift()!;
+    const { cost, path } = best.get(cur)!;
+    // Movement stops on entering an enemy zone of control or an enemy-held city.
+    if (cur !== start && (adjacentToEnemy(state, cur, side) || (state.control[cur] !== side && GRAPH.isCity(cur)))) {
+      continue;
+    }
+    for (const nb of GRAPH.neighbours(cur)) {
+      const edgeCost = canUseEdge(state, nb.type, heavy);
+      if (edgeCost === null) continue;
+      const c = cost + edgeCost;
+      if (c > mp) continue;
+      if (enemyAt(state, nb.id, side)) continue;
+      if (side === 'UA' && GRAPH.has(nb.id, 'foreign')) continue;
+      const prev = best.get(nb.id);
+      if (prev && prev.cost <= c) continue;
+      best.set(nb.id, { cost: c, path: [...path, nb.id] });
+      open.push(nb.id);
+    }
+  }
+  for (const [id, { path }] of best) {
+    if (id === start) continue;
+    const room = STACK_LIMIT - unitsAt(state, id, side).length;
+    if (room >= units.length) result.set(id, path);
+  }
+  return result;
+}
+
+/** Enemy-occupied nodes adjacent to the given units' node. */
+export function attackTargets(state: GameState, unitIds: string[]): string[] {
+  if (unitIds.length === 0) return [];
+  const u = getUnit(state, unitIds[0]);
+  return GRAPH.neighbours(u.node)
+    .map((n) => n.id)
+    .filter((id) => enemyAt(state, id, u.side));
+}
+
+export function airdropTargets(state: GameState, unitId: string): string[] {
+  const u = getUnit(state, unitId);
+  if (u.type !== 'airborne' || u.airdropUsed || u.acted) return [];
+  if (state.weather !== 'clear' && state.weather !== 'overcast') return [];
+  const dist = new Map<string, number>([[u.node, 0]]);
+  const queue = [u.node];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    const d = dist.get(cur)!;
+    if (d >= AIRDROP_RANGE) continue;
+    for (const nb of GRAPH.neighbours(cur)) {
+      if (!dist.has(nb.id)) {
+        dist.set(nb.id, d + 1);
+        queue.push(nb.id);
+      }
+    }
+  }
+  return [...dist.keys()].filter(
+    (id) =>
+      id !== u.node &&
+      !GRAPH.has(id, 'foreign') &&
+      !enemyAt(state, id, u.side) &&
+      !GRAPH.isCity(id) &&
+      unitsAt(state, id, u.side).length < STACK_LIMIT,
+  );
+}
+
+const strength = (base: number, u: Unit) => (base * u.steps) / u.maxSteps;
+
+export interface CombatPreview {
+  attack: number;
+  defence: number;
+  ratio: number;
+  column: number;
+  columnLabel: string;
+  modifiers: string[];
+}
+
+export function previewCombat(state: GameState, unitIds: string[], target: string): CombatPreview {
+  const attackers = unitIds.map((id) => getUnit(state, id));
+  const side = attackers[0].side;
+  const from = attackers[0].node;
+  const defenders = unitsAt(state, target, other(side));
+  const modifiers: string[] = [];
+
+  let attack = 0;
+  for (const a of attackers) attack += strength(a.attack, a) * (a.tired ? 0.5 : 1);
+  if (attackers.some((a) => a.tired)) modifiers.push('Tired attackers: half attack');
+
+  let defence = defenders.reduce((s, d) => s + strength(d.defence, d), 0);
+  if (GRAPH.has(target, 'major_city')) {
+    defence *= 2;
+    modifiers.push('Major city: defence ×2');
+  } else if (GRAPH.has(target, 'city')) {
+    defence *= 1.5;
+    modifiers.push('City: defence ×1.5');
+  }
+  const edge = GRAPH.edgeType(from, target);
+  if (edge === 'crossing') {
+    defence *= 1.5;
+    modifiers.push('River crossing: defence ×1.5');
+  }
+
+  const ratio = defence > 0 ? attack / defence : 99;
+  let column = oddsColumn(ratio);
+  if (side === 'RU' && state.weather === 'clear') {
+    column++;
+    modifiers.push('Air support: +1 column');
+  }
+  if (defenders.some((d) => d.dugIn)) {
+    column--;
+    modifiers.push('Defenders dug in: −1 column');
+  }
+  if (
+    side === 'RU' &&
+    state.day >= WESTERN_AID_DAY &&
+    attackers.some((a) => HEAVY.includes(a.type))
+  ) {
+    column--;
+    modifiers.push('Western anti-tank weapons: −1 column');
+  }
+  if (state.weather === 'mud' && edge !== 'highway') {
+    column--;
+    modifiers.push('Mud off the highway: −1 column');
+  }
+  column = Math.max(0, Math.min(CRT_COLUMNS.length - 1, column));
+  return {
+    attack: round1(attack),
+    defence: round1(defence),
+    ratio,
+    column,
+    columnLabel: CRT_COLUMNS[column],
+    modifiers,
+  };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Can these units, chosen by the player, start a new action? */
+export function canActivate(state: GameState, unitIds: string[]): string | null {
+  if (state.winner) return 'The game is over.';
+  if (unitIds.length === 0) return 'Select at least one unit.';
+  const units = unitIds.map((id) => getUnit(state, id));
+  if (units.some((u) => u.side !== state.active)) return `It is ${sideName(state.active)}'s action.`;
+  if (new Set(units.map((u) => u.node)).size > 1) return 'Units must start on the same location.';
+  if (units.some((u) => u.acted)) return 'A unit can act only once per day.';
+  if (state.actionsLeft[state.active] <= 0) return 'No actions left today.';
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+
+export function applyAction(prev: GameState, action: Action): GameState {
+  const state = structuredClone(prev);
+  state.lastCombat = null;
+  const side = state.active;
+
+  switch (action.type) {
+    case 'move': {
+      assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, action.unitIds));
+      const paths = reachableNodes(state, action.unitIds);
+      const path = paths.get(action.to);
+      if (!path) throw new Error('That destination is out of reach.');
+      for (const id of action.unitIds) {
+        const u = getUnit(state, id);
+        u.node = action.to;
+        u.acted = true;
+        u.movedToday = true;
+        u.dugIn = false;
+      }
+      for (const n of path.slice(1)) takeControl(state, n, side);
+      state.actionsLeft[side]--;
+      const units = action.unitIds.map((id) => getUnit(state, id));
+      log(state, `${sideName(side)}: ${units.map((u) => u.short).join(', ')} → ${GRAPH.node(action.to).name}.`);
+      offerFollowUpAttack(state, action.unitIds, action.to);
+      break;
+    }
+    case 'airdrop': {
+      assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, [action.unitId]));
+      if (!airdropTargets(state, action.unitId).includes(action.to)) throw new Error('Invalid air assault target.');
+      const u = getUnit(state, action.unitId);
+      u.node = action.to;
+      u.acted = true;
+      u.movedToday = true;
+      u.airdropUsed = true;
+      takeControl(state, action.to, side);
+      state.actionsLeft[side]--;
+      log(state, `${sideName(side)}: air assault! ${u.short} lands at ${GRAPH.node(action.to).name}.`);
+      offerFollowUpAttack(state, [u.id], action.to);
+      break;
+    }
+    case 'attack': {
+      const pending = state.pending;
+      if (pending) {
+        if (!action.unitIds.every((id) => pending.unitIds.includes(id))) {
+          throw new Error('Only the units that just moved can attack in this action.');
+        }
+      } else {
+        assertOk(canActivate(state, action.unitIds));
+      }
+      if (!attackTargets(state, action.unitIds).includes(action.target)) throw new Error('Not an adjacent enemy.');
+      const supplied = suppliedNodes(state, side);
+      if (action.unitIds.some((id) => !supplied.has(getUnit(state, id).node))) {
+        throw new Error('Out-of-supply units cannot attack.');
+      }
+      if (!pending) state.actionsLeft[side]--;
+      state.pending = null;
+      resolveCombat(state, action.unitIds, action.target);
+      break;
+    }
+    case 'endActivation': {
+      if (!state.pending) throw new Error('No action in progress.');
+      state.pending = null;
+      break;
+    }
+    case 'pass': {
+      if (state.winner) throw new Error('The game is over.');
+      state.pending = null;
+      state.passed[side] = true;
+      state.actionsLeft[side] = 0;
+      log(state, `${sideName(side)} passes for the rest of the day.`);
+      break;
+    }
+  }
+
+  if (!state.pending && !state.winner) advanceTurn(state);
+  return state;
+}
+
+function assertOk(err: string | null) {
+  if (err) throw new Error(err);
+}
+
+function offerFollowUpAttack(state: GameState, unitIds: string[], node: string) {
+  const supplied = suppliedNodes(state, state.active);
+  if (adjacentToEnemy(state, node, state.active) && supplied.has(node)) {
+    state.pending = { unitIds, node };
+  }
+}
+
+function takeControl(state: GameState, node: string, side: Side) {
+  if (state.control[node] === side) return;
+  state.control[node] = side;
+  if (GRAPH.isCity(node) || GRAPH.has(node, 'port') || GRAPH.has(node, 'donbas')) {
+    log(state, `${GRAPH.node(node).name} falls to ${sideName(side)}.`);
+    if (side === 'RU') state.stats.ruCitiesTaken++;
+    else state.stats.uaCitiesTaken++;
+  }
+}
+
+function rand(state: GameState): number {
+  const r = nextRandom(state.rng);
+  state.rng = r.state;
+  return r.value;
+}
+
+function d6(state: GameState): number {
+  const r = rollD6(state.rng);
+  state.rng = r.state;
+  return r.value;
+}
+
+/** Remove steps, spread over the stack, biggest unit first. Returns units destroyed. */
+function inflictLosses(state: GameState, units: Unit[], steps: number): number {
+  let destroyed = 0;
+  for (let i = 0; i < steps; i++) {
+    const alive = units.filter((u) => u.steps > 0);
+    if (alive.length === 0) break;
+    alive.sort((a, b) => b.steps - a.steps);
+    alive[0].steps--;
+  }
+  for (const u of units) {
+    if (u.steps <= 0 && state.units.includes(u)) {
+      destroyed++;
+      log(state, `${u.name} is destroyed.`);
+      if (u.side === 'RU') state.stats.ruUnitsLost++;
+      else state.stats.uaUnitsLost++;
+    }
+  }
+  state.units = state.units.filter((u) => u.steps > 0);
+  return destroyed;
+}
+
+function retreatNode(state: GameState, unit: Unit, attackerNode: string): string | null {
+  const options = GRAPH.neighbours(unit.node)
+    .map((n) => n.id)
+    .filter(
+      (id) =>
+        id !== attackerNode &&
+        !enemyAt(state, id, unit.side) &&
+        !(unit.side === 'UA' && GRAPH.has(id, 'foreign')) &&
+        unitsAt(state, id, unit.side).length < STACK_LIMIT,
+    );
+  options.sort((a, b) => {
+    const score = (id: string) =>
+      (state.control[id] === unit.side ? 0 : 10) + (adjacentToEnemy(state, id, unit.side) ? 5 : 0) + unitsAt(state, id).length;
+    return score(a) - score(b);
+  });
+  return options[0] ?? null;
+}
+
+function resolveCombat(state: GameState, unitIds: string[], target: string) {
+  const attackers = unitIds.map((id) => getUnit(state, id));
+  const side = attackers[0].side;
+  const from = attackers[0].node;
+  const preview = previewCombat(state, unitIds, target);
+  const roll = d6(state);
+  const [aLoss, dLoss, crtRetreat] = CRT[preview.column][roll - 1];
+  const defenders = unitsAt(state, target, other(side));
+  // Cities are hard to prise open: their defenders stand unless the odds are overwhelming.
+  const holdColumn = GRAPH.has(target, 'major_city') ? MAJOR_CITY_HOLD_COLUMN : GRAPH.isCity(target) ? CITY_HOLD_COLUMN : 0;
+  const retreat = crtRetreat && preview.column >= holdColumn;
+  if (crtRetreat && !retreat) log(state, `The defenders of ${GRAPH.node(target).name} hold their ground in the city.`);
+
+  for (const a of attackers) {
+    a.acted = true;
+    a.tired = true;
+    a.dugIn = false;
+  }
+
+  inflictLosses(state, attackers, aLoss);
+  inflictLosses(state, defenders, dLoss);
+
+  let retreated = false;
+  const survivors = unitsAt(state, target, other(side));
+  if (retreat && survivors.length) {
+    for (const d of survivors) {
+      const to = retreatNode(state, d, from);
+      if (to) {
+        d.node = to;
+        d.dugIn = false;
+        retreated = true;
+        log(state, `${d.short} retreats to ${GRAPH.node(to).name}.`);
+      } else {
+        log(state, `${d.short} is cut off and cannot retreat: loses a step.`);
+        inflictLosses(state, [d], 1);
+      }
+    }
+  }
+
+  let captured = false;
+  const attackersLeft = attackers.filter((a) => state.units.includes(a));
+  if (unitsAt(state, target, other(side)).length === 0 && attackersLeft.length) {
+    for (const a of attackersLeft) a.node = target;
+    takeControl(state, target, side);
+    captured = true;
+  }
+
+  if (side === 'RU' && !captured && !retreated) state.stats.ruFailedAttacks++;
+
+  const report: CombatReport = {
+    attackerSide: side,
+    target,
+    from,
+    attack: preview.attack,
+    defence: preview.defence,
+    column: preview.columnLabel,
+    roll,
+    attackerLosses: aLoss,
+    defenderLosses: dLoss,
+    retreated,
+    captured,
+    modifiers: preview.modifiers,
+  };
+  state.lastCombat = report;
+  log(
+    state,
+    `${sideName(side)} attacks ${GRAPH.node(target).name}: ${preview.attack} vs ${preview.defence}, ` +
+      `column ${preview.columnLabel}, roll ${roll}. Attacker −${aLoss}, defender −${dLoss}` +
+      `${captured ? ', position taken' : retreated ? ', defender retreats' : ''}.`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Day sequence
+
+function advanceTurn(state: GameState) {
+  const cur = state.active;
+  const opp = other(cur);
+  const canAct = (s: Side) => !state.passed[s] && state.actionsLeft[s] > 0;
+  if (canAct(opp)) state.active = opp;
+  else if (canAct(cur)) state.active = cur;
+  else dusk(state);
+}
+
+function dusk(state: GameState) {
+  log(state, `Dusk, day ${state.day}.`);
+  // Out-of-supply attrition (units in cities can hold out).
+  let ruOutOfSupply = 0;
+  for (const side of ['RU', 'UA'] as Side[]) {
+    const supplied = suppliedNodes(state, side);
+    const cut = state.units.filter((u) => u.side === side && !supplied.has(u.node));
+    for (const u of cut) {
+      if (side === 'RU') ruOutOfSupply++;
+      if (GRAPH.isCity(u.node)) {
+        log(state, `${u.short} is out of supply but holds out in ${GRAPH.node(u.node).name}.`);
+      } else {
+        log(state, `${u.short} is out of supply and loses a step.`);
+        inflictLosses(state, [u], 1);
+      }
+    }
+  }
+
+  // Rest and digging in.
+  for (const u of state.units) {
+    if (!u.acted) u.tired = false;
+    if (u.side === 'UA' && !u.movedToday) u.dugIn = true;
+  }
+
+  // Initiative shifts with the day's results.
+  const s = state.stats;
+  const net =
+    s.ruCitiesTaken + s.uaUnitsLost - s.uaCitiesTaken - s.ruUnitsLost - Math.floor(s.ruFailedAttacks / 2) -
+    (ruOutOfSupply > 0 ? 1 : 0);
+  const shift = Math.sign(net) * (Math.abs(net) >= 3 ? 2 : Math.abs(net) >= 1 ? 1 : 0);
+  if (shift !== 0) {
+    state.initiative = clampInit(state.initiative + shift);
+    log(state, `Initiative shifts toward ${shift > 0 ? 'Russia' : 'Ukraine'} (now ${fmtInit(state.initiative)}).`);
+  }
+
+  const win = checkVictory(state);
+  if (win) {
+    state.winner = win.side;
+    state.winReason = win.reason;
+    log(state, `${sideName(win.side)} wins: ${win.reason}`);
+    return;
+  }
+  if (state.day >= LAST_DAY) {
+    state.winner = 'UA';
+    state.winReason = 'Ukraine held on through 9 March. The war becomes one of attrition.';
+    log(state, `Ukraine wins: ${state.winReason}`);
+    return;
+  }
+  dawn(state);
+}
+
+const clampInit = (n: number) => Math.max(-3, Math.min(3, n));
+export const fmtInit = (n: number) => (n > 0 ? `Russia +${n}` : n < 0 ? `Ukraine +${-n}` : 'even');
+
+function rollWeather(state: GameState): Weather {
+  const weights = weatherWeights(state.day);
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = rand(state) * total;
+  const kinds: Weather[] = ['clear', 'overcast', 'rain', 'mud'];
+  for (let i = 0; i < kinds.length; i++) {
+    r -= weights[i];
+    if (r < 0) return kinds[i];
+  }
+  return 'overcast';
+}
+
+function dawn(state: GameState) {
+  state.day++;
+  state.stats = emptyStats();
+  state.weather = rollWeather(state);
+  log(state, `— Day ${state.day}, ${DATES[state.day - 1]} — ${WEATHER_INFO[state.weather].label}.`);
+
+  if (INITIATIVE_DRIFT_DAYS.includes(state.day)) {
+    state.initiative = clampInit(state.initiative - 1);
+    log(state, `The shock wears off: initiative drifts toward Ukraine (now ${fmtInit(state.initiative)}).`);
+  }
+  if (state.day === WESTERN_AID_DAY) {
+    log(state, 'Western anti-tank weapons arrive: Russian armour attacks −1 column from now on.');
+  }
+
+  for (const u of state.units) {
+    u.acted = false;
+    u.movedToday = false;
+  }
+
+  // Scheduled reinforcements.
+  for (const r of REINFORCEMENTS.filter((x) => x.day === state.day)) {
+    if (state.control[r.node] === r.side && unitsAt(state, r.node, r.side).length < STACK_LIMIT && !enemyAt(state, r.node, r.side)) {
+      state.units.push(makeUnit(`u${state.nextUnitNumber++}`, r));
+      log(state, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(r.node).name}.`);
+    } else {
+      log(state, `${r.unit.name} cannot arrive: ${GRAPH.node(r.node).name} is blocked.`);
+    }
+  }
+
+  // Territorial Defence mobilisation.
+  for (let i = state.tdSpawned; i < TERRITORIAL_DEFENCE.length; i++) {
+    const td = TERRITORIAL_DEFENCE[i];
+    if (state.control[td.node] === 'UA' && unitsAt(state, td.node, 'UA').length < STACK_LIMIT && !enemyAt(state, td.node, 'UA')) {
+      state.units.push(
+        makeUnit(`u${state.nextUnitNumber++}`, {
+          side: 'UA',
+          node: td.node,
+          unit: { name: td.name, short: td.short, ...TD_STATS },
+        }),
+      );
+      log(state, `Mobilisation: ${td.name} forms in ${GRAPH.node(td.node).name}.`);
+      state.tdSpawned = i + 1;
+      break;
+    }
+  }
+
+  setDailyActions(state);
+}
+
+export interface VictoryCheck {
+  side: Side;
+  reason: string;
+}
+
+export function objectiveStatus(state: GameState) {
+  const nodes = [...GRAPH.nodes.values()];
+  const donbas = nodes.filter((n) => n.tags.includes('donbas'));
+  const ports = nodes.filter((n) => n.tags.includes('port'));
+  const kyiv = nodes.filter((n) => n.tags.includes('kyiv'));
+  const held = (ids: { id: string }[]) => ids.filter((n) => state.control[n.id] === 'RU').length;
+  return {
+    donbas: { held: held(donbas), total: donbas.length },
+    ports: { held: held(ports), total: ports.length },
+    kyiv: { held: held(kyiv), total: kyiv.length },
+  };
+}
+
+export function checkVictory(state: GameState): VictoryCheck | null {
+  const o = objectiveStatus(state);
+  const donbas = o.donbas.held === o.donbas.total;
+  if (!donbas) return null;
+  if (o.kyiv.held === o.kyiv.total) return { side: 'RU', reason: 'Kyiv has fallen and the Donbas is occupied.' };
+  if (o.ports.held === o.ports.total) return { side: 'RU', reason: 'Ukraine is cut off from the sea and the Donbas is occupied.' };
+  return null;
+}
