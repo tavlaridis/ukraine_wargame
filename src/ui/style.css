@@ -194,19 +194,22 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .ticker-label { flex-shrink: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 12px; background: #5b4a2c; font: 700 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 1px; }
 .ticker-label span { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 11px; opacity: 0.85; }
 .ticker-window { flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
-.ticker-track { display: flex; width: max-content; animation: ticker linear infinite; }
+.ticker-track { display: flex; width: max-content; }
+.ticker-track.scrolling { animation: ticker linear infinite; }
 .ticker:hover .ticker-track { animation-play-state: paused; }
-.ticker-run { display: flex; }
+.ticker-run { display: flex; padding-left: 14px; }
 @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .ticker-item { display: flex; align-items: center; gap: 6px; padding: 0 18px 0 0; margin-right: 18px; border-right: 1px solid #f4efe333; white-space: nowrap; cursor: default; }
-.ticker-day { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #c9bc9c; }
-.ticker-item.tomorrow .ticker-day { color: #ffb74d; }
 .ticker-counter { flex-shrink: 0; }
 .ticker-name { font-weight: 700; background: #f4efe3; padding: 1px 5px; border-radius: 3px; }
 .ticker-where { color: #e6dcc4; }
+.ticker-place { color: #ffcc80; font-weight: 600; border-bottom: 1px dotted #ffcc80; cursor: help; }
+.ticker-place:hover { color: #fff; border-bottom-style: solid; }
+.arrival-ping { animation: ping 1.2s ease-out infinite; }
+@keyframes ping { from { transform: scale(1); opacity: 0.9; } to { transform: scale(1.8); opacity: 0; } }
 .ticker-empty { padding: 0 14px; font-style: italic; opacity: 0.85; }
 @media (prefers-reduced-motion: reduce) {
   .ticker-window { overflow-x: auto; }
-  .ticker-track { animation: none; }
+  .ticker-track, .arrival-ping { animation: none !important; }
   .ticker-run[aria-hidden] { display: none; }
 }

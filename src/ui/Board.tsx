@@ -17,6 +17,8 @@ interface Props {
   dropTargets: Set<string>;
   onNodeClick: (id: string) => void;
   onHover: (id: string | null) => void;
+  /** A location to point out, e.g. a reinforcement arrival point under the mouse in the ticker. */
+  highlightNode?: string | null;
   /** A click on open map, away from any location. */
   onBackgroundClick?: () => void;
   overlay?: (toScreen: (x: number, y: number) => ScreenPoint) => ReactNode;
@@ -72,6 +74,7 @@ export function Board({
   dropTargets,
   onNodeClick,
   onHover,
+  highlightNode,
   onBackgroundClick,
   overlay,
 }: Props) {
@@ -118,6 +121,7 @@ export function Board({
           <circle key={`hl-${n.id}`} cx={n.x} cy={n.y} r={22} fill={hl} fillOpacity={0.18} stroke={hl} strokeWidth={3} className="pulse" />
         ) : null;
       })}
+      {highlightNode && <ArrivalMarker node={highlightNode} />}
       {flashes.map((f) => {
         const n = GRAPH.node(f.node);
         return (
@@ -151,6 +155,23 @@ export function Board({
         />
       )}
     </MapView>
+  );
+}
+
+/** A bright ring and crosshair on a location, so it can be found at a glance. */
+function ArrivalMarker({ node }: { node: string }) {
+  const n = GRAPH.node(node);
+  return (
+    <g className="arrival-marker" pointerEvents="none">
+      <circle cx={n.x} cy={n.y} r={34} fill="#ffd54f" fillOpacity={0.25} stroke="#ff8f00" strokeWidth={4} />
+      <circle cx={n.x} cy={n.y} r={34} fill="none" stroke="#ff8f00" strokeWidth={3} className="arrival-ping" style={{ transformOrigin: `${n.x}px ${n.y}px` }} />
+      {[0, 90, 180, 270].map((a) => {
+        const r = (a * Math.PI) / 180;
+        return (
+          <line key={a} x1={n.x + Math.cos(r) * 38} y1={n.y + Math.sin(r) * 38} x2={n.x + Math.cos(r) * 54} y2={n.y + Math.sin(r) * 54} stroke="#ff8f00" strokeWidth={4} strokeLinecap="round" />
+        );
+      })}
+    </g>
   );
 }
 

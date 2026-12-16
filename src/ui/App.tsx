@@ -114,6 +114,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [dropMode, setDropMode] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  /** Arrival point under the mouse in the reinforcement ticker, marked on the map. */
+  const [arrivalHover, setArrivalHover] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [handoff, setHandoff] = useState<Side | null>(null);
   const [showRules, setShowRules] = useState(false);
@@ -504,10 +506,11 @@ function Game({ openEditor }: { openEditor: () => void }) {
           dropTargets={dropSet}
           onNodeClick={onNodeClick}
           onHover={setHover}
+          highlightNode={arrivalHover}
           onBackgroundClick={onBackgroundClick}
           overlay={tooltip}
         />
-        {!state.winner && <ReinforcementTicker day={state.day} />}
+        {!state.winner && <ReinforcementTicker day={state.day} onHoverNode={setArrivalHover} />}
         {preview && hover && (
           <div className="odds-tip">
             <b>Attack {GRAPH.node(hover).name}</b>

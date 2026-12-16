@@ -1,41 +1,79 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GRAPH } from '../engine/graph';
 import { DATES, LAST_DAY } from '../engine/rules';
 import { makeUnit, REINFORCEMENTS, type Reinforcement } from '../data/units';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 
-/** Scheduled reinforcements still to come, in arrival order. */
-export function upcomingReinforcements(day: number): Reinforcement[] {
-  return REINFORCEMENTS.filter((r) => r.day > day && r.day <= LAST_DAY).sort((a, b) => a.day - b.day);
+/** Scheduled formations arriving at the next dawn. */
+export function arrivalsTomorrow(day: number): Reinforcement[] {
+  if (day >= LAST_DAY) return [];
+  return REINFORCEMENTS.filter((r) => r.day === day + 1);
+}
+
+/** The first day after `day` with a scheduled arrival, if any. */
+function nextArrivalDay(day: number): number | null {
+  const later = REINFORCEMENTS.filter((r) => r.day > day && r.day <= LAST_DAY).map((r) => r.day);
+  return later.length ? Math.min(...later) : null;
 }
 
 /**
- * The reinforcement queue as a news-style ticker along the bottom of the map.
- * It scrolls continuously (pausing under the mouse) and highlights tomorrow's arrivals.
+ * Tomorrow's reinforcement schedule, as a ticker along the bottom of the map.
+ * It sits still when everything fits and scrolls (pausing under the mouse) when it doesn't.
+ * Hovering an arrival point marks it on the map.
  */
-export function ReinforcementTicker({ day }: { day: number }) {
-  const queue = upcomingReinforcements(day);
+export function ReinforcementTicker({ day, onHoverNode }: { day: number; onHoverNode: (node: string | null) => void }) {
+  const arrivals = arrivalsTomorrow(day);
+  const windowRef = useRef<HTMLDivElement>(null);
+  const runRef = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+
+  // Clear the map marker when the day turns or the ticker goes away.
+  useEffect(() => () => onHoverNode(null), [day, onHoverNode]);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const w = windowRef.current;
+      const r = runRef.current;
+      setOverflow(!!w && !!r && r.scrollWidth > w.clientWidth);
+    };
+    measure();
+    const obs = new ResizeObserver(measure);
+    if (windowRef.current) obs.observe(windowRef.current);
+    return () => obs.disconnect();
+  }, [day]);
+
   if (day >= LAST_DAY) return null;
 
-  const items = queue.map((r, i) => <TickerItem key={`${r.unit.name}-${i}`} r={r} tomorrow={r.day === day + 1} />);
-  // Seconds for one full loop: slow enough to read each entry.
-  const duration = Math.max(20, queue.length * 4);
+  const items = (copy: number) =>
+    arrivals.map((r, i) => <TickerItem key={`${copy}-${r.unit.name}-${i}`} r={r} onHoverNode={onHoverNode} />);
+  const next = nextArrivalDay(day);
 
   return (
-    <div className="ticker" aria-label="Reinforcement queue">
+    <div className="ticker" aria-label="Reinforcements arriving tomorrow">
       <div className="ticker-label">
-        Reinforcements
+        Tomorrow · {DATES[day]}
         <span>+1 TD brigade each dawn</span>
       </div>
-      <div className="ticker-window">
-        {queue.length === 0 ? (
-          <div className="ticker-empty">No more scheduled formations. Territorial Defence keeps forming each dawn.</div>
+      <div className="ticker-window" ref={windowRef}>
+        {arrivals.length === 0 ? (
+          <div className="ticker-empty">
+            No scheduled formations tomorrow.
+            {next ? ` Next arrivals on day ${next} (${DATES[next - 1]}).` : ''}
+          </div>
         ) : (
-          <div className="ticker-track" style={{ animationDuration: `${duration}s` }}>
-            <div className="ticker-run">{items}</div>
-            {/* A second copy makes the loop seamless; screen readers skip it. */}
-            <div className="ticker-run" aria-hidden="true">
-              {items}
+          <div
+            className={`ticker-track ${overflow ? 'scrolling' : ''}`}
+            style={overflow ? { animationDuration: `${Math.max(16, arrivals.length * 5)}s` } : undefined}
+          >
+            <div className="ticker-run" ref={runRef}>
+              {items(0)}
             </div>
+            {/* A second copy makes the scroll loop seamless; screen readers skip it. */}
+            {overflow && (
+              <div className="ticker-run" aria-hidden="true">
+                {items(1)}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -43,16 +81,12 @@ export function ReinforcementTicker({ day }: { day: number }) {
   );
 }
 
-function TickerItem({ r, tomorrow }: { r: Reinforcement; tomorrow: boolean }) {
+function TickerItem({ r, onHoverNode }: { r: Reinforcement; onHoverNode: (node: string | null) => void }) {
   const unit = makeUnit('ticker', r);
   const c = SIDE_COLOURS[r.side];
   const where = GRAPH.node(r.node).name;
   return (
-    <div
-      className={`ticker-item ${tomorrow ? 'tomorrow' : ''}`}
-      title={`${r.unit.name}: arrives day ${r.day} (${DATES[r.day - 1]}) at ${where}`}
-    >
-      <span className="ticker-day">{tomorrow ? 'Tomorrow' : `Day ${r.day}`}</span>
+    <div className="ticker-item" title={r.unit.name}>
       <svg width={40} height={20} className="ticker-counter">
         <rect width={40} height={20} rx={3} fill={c.fill} />
         {unit.badge && <BadgeIcon badge={unit.badge} x={2} y={2} s={16} />}
@@ -61,7 +95,17 @@ function TickerItem({ r, tomorrow }: { r: Reinforcement; tomorrow: boolean }) {
       <span className="ticker-name" style={{ color: c.fill }}>
         {r.unit.short}
       </span>
-      <span className="ticker-where">at {where}</span>
+      <span className="ticker-where">
+        at{' '}
+        <span
+          className="ticker-place"
+          onMouseEnter={() => onHoverNode(r.node)}
+          onMouseLeave={() => onHoverNode(null)}
+          title={`Show ${where} on the map`}
+        >
+          {where}
+        </span>
+      </span>
     </div>
   );
 }
