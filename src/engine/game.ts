@@ -99,6 +99,22 @@ function sideLog(state: GameState, side: Side, node: string, text: string, kind:
 }
 
 /** The war diary as one side may read it. */
+/**
+ * Time of day, in hours (6 = dawn, 18 = dusk), driven by the actions spent so far
+ * today by both sides. Dawn is 06:00; the last action of the day brings dusk at 18:00.
+ * Passing gives up the rest of a side's day, so time jumps forward by those actions.
+ */
+export function timeOfDay(state: GameState): number {
+  const left = state.actionsLeft.RU + state.actionsLeft.UA;
+  const dawn = state.actionsAtDawn ? state.actionsAtDawn.RU + state.actionsAtDawn.UA : left;
+  if (dawn <= 0) return DAWN_HOUR;
+  const spent = Math.min(dawn, Math.max(0, dawn - left));
+  return DAWN_HOUR + ((DUSK_HOUR - DAWN_HOUR) * spent) / dawn;
+}
+
+export const DAWN_HOUR = 6;
+export const DUSK_HOUR = 18;
+
 export function logFor(state: GameState, viewer: Side | null): LogEntry[] {
   return viewer ? state.log.filter((e) => e.hiddenFrom !== viewer) : state.log;
 }
@@ -112,6 +128,7 @@ function setDailyActions(state: GameState) {
   // Difficulty: the computer gets one action a day more (hard) or fewer (easy).
   const cpu = state.options.cpu;
   if (cpu) state.actionsLeft[cpu] = Math.max(1, state.actionsLeft[cpu] + CPU_ACTION_BONUS[state.options.difficulty ?? 'normal']);
+  state.actionsAtDawn = { ...state.actionsLeft };
   state.passed = { RU: false, UA: false };
   state.active = state.initiative >= 0 ? 'RU' : 'UA';
   log(
