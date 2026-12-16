@@ -383,7 +383,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const n = GRAPH.node(tipNode);
     const p = toScreen(n.x, n.y);
     // Beside the location, on the side that hides the fewest green/red targets; kept inside the map.
-    const W = 280;
+    const W = 320;
     const H = Math.min(state.pending ? 120 : 90 + nodeUnits.length * 48, p.height - 16);
     const gap = Math.max(26 * p.scale, 18);
     const clampX = (x: number) => Math.min(Math.max(x, 8), p.width - W - 8);
@@ -900,10 +900,29 @@ function UnitRow({
       <div className="unit-info">
         <div className="unit-name">{unit.name}</div>
         <div className="unit-stats">
-          {TYPE_LABEL[unit.type]} · Att {unit.attack} Def {unit.defence} MP {unit.mp} · Steps {unit.steps}/{unit.maxSteps}
+          {TYPE_LABEL[unit.type]} · Att {unit.attack} Def {unit.defence} MP {unit.mp}
           {tags.length > 0 && <span className="tags"> · {tags.join(', ')}</span>}
         </div>
       </div>
+      <HpCounter steps={unit.steps} max={unit.maxSteps} />
     </li>
+  );
+}
+
+/** Remaining strength steps (hit points): filled boxes left, hollow boxes lost. */
+function HpCounter({ steps, max }: { steps: number; max: number }) {
+  const level = steps / max > 0.6 ? 'full' : steps / max > 0.3 ? 'worn' : 'low';
+  return (
+    <div className={`hp ${level}`} title={`Strength: ${steps} of ${max} steps. Each loss in combat removes one; at 0 the unit is destroyed.`}>
+      <span className="hp-label">HP</span>
+      <span className="hp-pips">
+        {Array.from({ length: max }, (_, i) => (
+          <span key={i} className={i < steps ? 'on' : ''} />
+        ))}
+      </span>
+      <span className="hp-num">
+        {steps}/{max}
+      </span>
+    </div>
   );
 }
