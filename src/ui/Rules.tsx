@@ -1,73 +1,323 @@
-import { WEATHER_INFO } from '../engine/rules';
+import { useState } from 'react';
+import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUnit, type Placement } from '../data/units';
+import { GRAPH } from '../engine/graph';
+import {
+  AIRDROP_RANGE,
+  DATES,
+  INITIATIVE_DRIFT_DAYS,
+  LAST_DAY,
+  RU_SUPPLY_RANGE,
+  STACK_LIMIT,
+  WEATHER_INFO,
+  WESTERN_AID_DAY,
+} from '../engine/rules';
+import type { Side, Unit } from '../engine/types';
+import { COUNTER_H, COUNTER_W, Counter, TypeSymbol } from './Counter';
+import { EDGE_STYLE } from './MapView';
+
+type Tab = 'rules' | 'oob' | 'reinforcements' | 'key';
+
+const TABS: [Tab, string][] = [
+  ['rules', 'How to play'],
+  ['oob', 'Order of battle'],
+  ['reinforcements', 'Reinforcements'],
+  ['key', 'Map & counter key'],
+];
 
 export function Rules({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>('rules');
   return (
     <div className="overlay" onClick={onClose}>
       <div className="rules" onClick={(e) => e.stopPropagation()}>
-        <h2>How to play</h2>
-        <p>
-          24 February 2022. Russia has fourteen days to win a decisive victory before Ukraine stabilises and the war becomes a
-          battle of attrition. Two players share this screen and pass it back and forth.
-        </p>
-        <h3>Victory</h3>
-        <ul>
-          <li>
-            <b>Russia</b> wins at any dusk if it holds every <b>Donetsk & Luhansk objective (◆)</b> <i>and</i> either{' '}
-            <b>Kyiv (★)</b> or <b>every port (⚓)</b>.
-          </li>
-          <li>
-            <b>Ukraine</b> wins if Russia has not done so by the end of day 14 (9 March).
-          </li>
-        </ul>
-        <h3>A day</h3>
-        <ul>
-          <li>Dawn: weather is rolled, reinforcements and Territorial Defence brigades appear.</li>
-          <li>
-            Actions: the side with the initiative acts first, then the sides alternate. One action = pick units on one location
-            and move them, attack with them, or move and then attack. Each unit acts once per day.
-          </li>
-          <li>Dusk: units out of supply lose a step (unless in a city), rested units recover, victory is checked.</li>
-        </ul>
-        <h3>Weather and initiative</h3>
-        <ul>
-          {Object.values(WEATHER_INFO).map((w) => (
-            <li key={w.label}>
-              <b>{w.label}</b>: {w.actions} actions each. {w.note}
-            </li>
+        <nav className="tabs">
+          {TABS.map(([id, label]) => (
+            <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+              {label}
+            </button>
           ))}
-          <li>
-            The side with the initiative gets +1 action per point. It starts at Russia +3. Taking cities and destroying units
-            pull it your way; failed attacks, losses and supply problems push it away. It drifts toward Ukraine on days 4, 8 and
-            11 as the shock wears off.
-          </li>
-        </ul>
-        <h3>Movement</h3>
-        <ul>
-          <li>Highway costs 1 MP, road 2, minor road 3, river crossing 3. Units moving together use the slowest unit's MP.</li>
-          <li>Moving next to an enemy unit, or into an enemy-held city, ends movement. Max 3 units per location.</li>
-          <li>Airborne units can make one air assault per game (clear or overcast weather): up to 3 links away, not into a city.</li>
-        </ul>
-        <h3>Combat</h3>
-        <ul>
-          <li>
-            Attack strength vs defence strength gives an odds column (hover a red target to see it). One die decides losses
-            and whether the defender retreats. If the location is emptied, the attackers advance into it.
-          </li>
-          <li>Cities ×1.5 defence, Kyiv/Kharkiv/Odesa/Dnipro ×2, river crossings ×1.5. City defenders ignore retreat results unless attacked at 3:1 or better (4:1 for major cities), so a city falls only when its garrison is destroyed or overwhelmed.</li>
-          <li>Russia gets +1 column of air support in clear weather. Units that attacked are tired (half attack) until they rest a day.</li>
-          <li>Ukrainian units that do not move for a whole day dig in (−1 column to attack them). From day 6, Western anti-tank
-            weapons give −1 column against Russian armour and mechanised attacks.</li>
-        </ul>
-        <h3>Supply</h3>
-        <ul>
-          <li>
-            Russian units must be within 4 links of a border depot; Ukrainian units need a path to the western rear or a
-            held major city. Supply cannot pass enemy units or enemy-held cities, so bypassed cities choke the advance.
-          </li>
-          <li>Out-of-supply units cannot attack.</li>
-        </ul>
-        <button onClick={onClose}>Close</button>
+          <button className="close" onClick={onClose}>
+            Close
+          </button>
+        </nav>
+        {tab === 'rules' && <HowToPlay />}
+        {tab === 'oob' && <OrderOfBattle />}
+        {tab === 'reinforcements' && <Reinforcements />}
+        {tab === 'key' && <Key />}
       </div>
     </div>
+  );
+}
+
+function HowToPlay() {
+  return (
+    <>
+      <h2>How to play</h2>
+      <p>
+        24 February 2022. Russia has {LAST_DAY} days to win a decisive victory before Ukraine stabilises and the war becomes a
+        battle of attrition. Two players share this screen and pass it back and forth.
+      </p>
+      <h3>Victory</h3>
+      <ul>
+        <li>
+          <b>Russia</b> wins at any dusk if it holds every <b>Donetsk & Luhansk objective (◆)</b> <i>and</i> either{' '}
+          <b>Kyiv (★)</b> or <b>every port (⚓)</b>.
+        </li>
+        <li>
+          <b>Ukraine</b> wins if Russia has not done so by the end of day {LAST_DAY} ({DATES[LAST_DAY - 1]}).
+        </li>
+      </ul>
+      <h3>A day</h3>
+      <ul>
+        <li>Dawn: weather is rolled, reinforcements and Territorial Defence brigades appear.</li>
+        <li>
+          Actions: the side with the initiative acts first, then the sides alternate. One action = pick units on one location
+          and move them, attack with them, or move and then attack. Each unit acts once per day.
+        </li>
+        <li>Dusk: units out of supply lose a step (unless in a city), rested units recover, victory is checked.</li>
+      </ul>
+      <h3>Weather and initiative</h3>
+      <ul>
+        {Object.values(WEATHER_INFO).map((w) => (
+          <li key={w.label}>
+            <b>{w.label}</b>: {w.actions} actions each. {w.note}
+          </li>
+        ))}
+        <li>
+          The side with the initiative gets +1 action per point. It starts at Russia +3. Taking cities and destroying units
+          pull it your way; failed attacks, losses and supply problems push it away. It drifts toward Ukraine on days{' '}
+          {INITIATIVE_DRIFT_DAYS.join(', ')} as the shock wears off.
+        </li>
+      </ul>
+      <h3>Movement</h3>
+      <ul>
+        <li>Highway costs 1 MP, road 2, minor road 3, river crossing 3. Units moving together use the slowest unit's MP.</li>
+        <li>
+          Moving next to an enemy unit, or into an enemy-held city, ends movement. Max {STACK_LIMIT} units per location.
+        </li>
+        <li>
+          Airborne units can make one air assault per game (clear or overcast weather): up to {AIRDROP_RANGE} links away, not
+          into a city.
+        </li>
+      </ul>
+      <h3>Combat</h3>
+      <ul>
+        <li>
+          Attack strength vs defence strength gives an odds column (hover a red target to see it). One die decides losses
+          and whether the defender retreats. If the location is emptied, the attackers advance into it.
+        </li>
+        <li>
+          Cities ×1.5 defence, Kyiv/Kharkiv/Odesa/Dnipro ×2, river crossings ×1.5. City defenders ignore retreat results unless
+          attacked at 3:1 or better (4:1 for major cities), so a city falls only when its garrison is destroyed or overwhelmed.
+        </li>
+        <li>Russia gets +1 column of air support in clear weather. Units that attacked are tired (half attack) until they rest a day.</li>
+        <li>
+          Ukrainian units that do not move for a whole day dig in (−1 column to attack them). From day {WESTERN_AID_DAY}, Western
+          anti-tank weapons give −1 column against Russian armour and mechanised attacks.
+        </li>
+      </ul>
+      <h3>Supply</h3>
+      <ul>
+        <li>
+          Russian units must be within {RU_SUPPLY_RANGE} links of a border depot; Ukrainian units need a path to the western
+          rear or a held major city. Supply cannot pass enemy units or enemy-held cities, so bypassed cities choke the advance.
+        </li>
+        <li>Out-of-supply units cannot attack.</li>
+      </ul>
+      <h3>Reinforcements</h3>
+      <ul>
+        <li>
+          Scheduled formations arrive at dawn (see the Reinforcements tab). If their arrival point is lost or full, they enter
+          at the nearest open depot of their side instead.
+        </li>
+        <li>From day 2, one Territorial Defence brigade forms each dawn in the next listed city Ukraine still holds.</li>
+      </ul>
+      <h3>Controls</h3>
+      <ul>
+        <li>Scroll to zoom, drag to pan, ⤢ shows the whole map.</li>
+        <li>The game autosaves in this browser. Save to file / Load file keeps a game to send or continue elsewhere.</li>
+      </ul>
+    </>
+  );
+}
+
+const unitFor = (p: Placement, i: number): Unit => makeUnit(`oob${i}`, p);
+
+function MiniCounter({ unit }: { unit: Unit }) {
+  return (
+    <svg width={COUNTER_W + 2} height={COUNTER_H + 2} className="mini-counter">
+      <Counter unit={unit} x={1} y={1} />
+    </svg>
+  );
+}
+
+function UnitLine({ unit, where }: { unit: Unit; where: string }) {
+  return (
+    <tr>
+      <td>
+        <MiniCounter unit={unit} />
+      </td>
+      <td>
+        <div className="unit-name">{unit.name}</div>
+        <div className="unit-stats">
+          Att {unit.attack} · Def {unit.defence} · MP {unit.mp} · {unit.maxSteps} steps
+        </div>
+      </td>
+      <td className="where">{where}</td>
+    </tr>
+  );
+}
+
+function OrderOfBattle() {
+  const bySide = (side: Side) => {
+    const groups = new Map<string, Placement[]>();
+    for (const p of SETUP.filter((x) => x.side === side)) groups.set(p.axis, [...(groups.get(p.axis) ?? []), p]);
+    return [...groups];
+  };
+  let i = 0;
+  return (
+    <>
+      <h2>Order of battle, 24 February 2022</h2>
+      <p className="hint">
+        Formation names are historical; strengths are game values. Insignia are our own designs, so each counter is easy to
+        tell apart on the map. Russian counters are armies, corps and divisions; Ukrainian counters are brigades.
+      </p>
+      <div className="oob-columns">
+        {(['RU', 'UA'] as Side[]).map((side) => (
+          <div key={side}>
+            <h3>{side === 'RU' ? 'Russia and proxies' : 'Ukraine'}</h3>
+            {bySide(side).map(([axis, list]) => (
+              <table key={axis} className="oob">
+                <caption>{axis}</caption>
+                <tbody>
+                  {list.map((p) => (
+                    <UnitLine key={p.unit.name} unit={unitFor(p, i++)} where={GRAPH.node(p.node).name} />
+                  ))}
+                </tbody>
+              </table>
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Reinforcements() {
+  const days = [...new Set(REINFORCEMENTS.map((r) => r.day))].sort((a, b) => a - b);
+  const td: Unit = makeUnit('td', {
+    side: 'UA',
+    node: 'kyiv',
+    unit: { name: 'Territorial Defence brigade', short: 'TD', badge: TD_BADGE, ...TD_STATS },
+  });
+  return (
+    <>
+      <h2>Reinforcement schedule</h2>
+      <p className="hint">
+        Russia has almost everything on the board on day 1. Ukraine's reserves arrive from the west from day 4.
+      </p>
+      <table className="oob">
+        <tbody>
+          {days.map((d) =>
+            REINFORCEMENTS.filter((r) => r.day === d).map((r, i) => (
+              <UnitLine
+                key={r.unit.name}
+                unit={makeUnit(`r${d}${i}`, r)}
+                where={`Day ${d} (${DATES[d - 1]}) at ${GRAPH.node(r.node).name}`}
+              />
+            )),
+          )}
+        </tbody>
+      </table>
+      <h3>Territorial Defence</h3>
+      <table className="oob">
+        <tbody>
+          <UnitLine unit={td} where="One per dawn from day 2" />
+        </tbody>
+      </table>
+      <p>
+        Order of formation (skipping cities that have fallen):{' '}
+        {TERRITORIAL_DEFENCE.map((t) => `${t.short} ${GRAPH.node(t.node).name}`).join(' · ')}.
+      </p>
+    </>
+  );
+}
+
+const SAMPLE_TYPES: Unit['type'][] = ['armour', 'mech', 'motor', 'airborne', 'marines', 'guard', 'territorial'];
+const TYPE_NAMES: Record<Unit['type'], string> = {
+  armour: 'Armour',
+  mech: 'Mechanised',
+  motor: 'Motor rifle / motorised',
+  airborne: 'Airborne / air assault',
+  marines: 'Marines / naval infantry',
+  guard: 'National Guard / Rosgvardia',
+  territorial: 'Territorial Defence',
+};
+
+function Key() {
+  const sample = makeUnit('k', SETUP[9]);
+  return (
+    <>
+      <h2>Map and counter key</h2>
+      <h3>Counters</h3>
+      <div className="key-counter">
+        <svg width={COUNTER_W * 3 + 4} height={COUNTER_H * 3 + 4}>
+          <g transform="scale(3)">
+            <Counter unit={sample} x={0.5} y={0.5} />
+          </g>
+        </svg>
+        <ul>
+          <li>Top left: the formation's insignia.</li>
+          <li>Top middle: unit type (NATO-style symbol).</li>
+          <li>Right edge: strength steps; hollow boxes are losses.</li>
+          <li>Bottom: short name. A "T" means tired; a gold bar means dug in.</li>
+        </ul>
+      </div>
+      <table className="oob">
+        <tbody>
+          {SAMPLE_TYPES.map((t) => (
+            <tr key={t}>
+              <td>
+                <svg width={34} height={24}>
+                  <rect width={34} height={24} rx={3} fill="#555" />
+                  <TypeSymbol unit={{ ...sample, type: t }} x={6} y={5} w={22} h={14} stroke="#fff" />
+                </svg>
+              </td>
+              <td>{TYPE_NAMES[t]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3>Map</h3>
+      <table className="oob">
+        <tbody>
+          {(Object.keys(EDGE_STYLE) as (keyof typeof EDGE_STYLE)[]).map((t) => {
+            const s = EDGE_STYLE[t];
+            return (
+              <tr key={t}>
+                <td>
+                  <svg width={60} height={16}>
+                    <line x1={2} y1={8} x2={58} y2={8} stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash} />
+                    {t === 'crossing' && <rect x={25} y={3} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform="rotate(45 30 8)" />}
+                  </svg>
+                </td>
+                <td>
+                  {t === 'highway' && 'Highway: 1 MP'}
+                  {t === 'road' && 'Road: 2 MP'}
+                  {t === 'minor' && 'Minor road: 3 MP, closed to heavy units in rain and mud'}
+                  {t === 'crossing' && 'River crossing: 3 MP, defence ×1.5'}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <ul>
+        <li>Ring colour shows who holds a location: blue Ukraine, red Russia. Large rings are cities; a double ring is a major city.</li>
+        <li>A dashed outer circle marks a supply source. ✈ marks an airfield.</li>
+        <li>★ Kyiv, ⚓ port, ◆ Donetsk/Luhansk objective.</li>
+        <li>Hatched areas were held by Russia and its proxies before 24 February 2022 (Crimea and parts of the Donbas).</li>
+      </ul>
+      <p className="hint">Background geography: Natural Earth (public domain).</p>
+    </>
   );
 }

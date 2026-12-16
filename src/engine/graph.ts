@@ -1,4 +1,4 @@
-import { TEST_MAP } from '../data/map';
+import { GAME_MAP } from '../data/map';
 import type { EdgeType, GameMap, MapNode } from './types';
 
 export interface Neighbour {
@@ -47,4 +47,4 @@ export class Graph {
   }
 }
 
-export const GRAPH = new Graph(TEST_MAP);
+export const GRAPH = new Graph(GAME_MAP);
