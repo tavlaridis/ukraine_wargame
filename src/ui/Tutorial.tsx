@@ -62,7 +62,7 @@ const STEPS: Step[] = [
           infantry), and pips down the right edge for its remaining strength steps. Red is Russia, blue is Ukraine.
         </p>
         <p>
-          A gold bar means a Ukrainian unit is dug in. <b>T</b> means tired from attacking. Scroll to zoom, drag to pan.
+          A gold bar means a unit is dug in. <b>T</b> means tired from attacking. Scroll to zoom, drag to pan.
         </p>
       </>
     ),
@@ -76,7 +76,7 @@ const STEPS: Step[] = [
     title: 'Move',
     body: (
       <p>
-        Green rings show where the selected units can reach today. Untick units in the box to send only some of them. Click a green
+        Green rings show where the selected units can reach today. Untick units in the unit panel on the right to send only some of them. Click a green
         location to move. That uses one of your actions.
       </p>
     ),

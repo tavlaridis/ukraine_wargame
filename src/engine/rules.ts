@@ -27,6 +27,11 @@ export const ENCIRCLED_DEFENCE = 0.5;
 /** Logistics points a pontoon bridge costs Russian engineers. */
 export const REPAIR_COST = 1;
 /** Actions a day added to (or taken from) the computer's side, by difficulty. */
+/**
+ * Digging in takes a full day: units ordered to dig in on day N are dug in
+ * from dusk of day N + DIG_IN_DAYS, if they have not moved or attacked since.
+ */
+export const DIG_IN_DAYS = 1;
 export const CPU_ACTION_BONUS = { easy: -1, normal: 0, hard: 1 } as const;
 
 

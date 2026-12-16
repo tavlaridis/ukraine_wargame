@@ -40,9 +40,12 @@ npm run dev      # open the printed localhost URL
   computer's difficulty (easy, normal, hard).
 - Each day starts with weather and initiative, which set how many actions each
   side gets. Sides alternate actions; the side with the initiative goes first.
-- Click a location with your units to select them. A tooltip beside it on the
-  map lists the units there with their strengths; untick any you want to leave
-  behind. Click the location again, or empty map, to close it. **Green** locations are move destinations and **red** ones are attack
+- The left panel shows the day, date, weather, initiative, actions and
+  objectives. Click a location to open it in the right panel: every unit there
+  with its strength, and the orders for them (group, dig in, retreat, air
+  assault, bridges). Untick any unit you want to leave behind. Click the
+  location again, or empty map, to close it. Hovering a location shows a short
+  summary. **Green** locations are move destinations and **red** ones are attack
   targets. Hover a red one to see the odds and the six possible die results.
 - Scroll to zoom and drag to pan. **Rules & units** explains every rule and
   lists both orders of battle.
@@ -64,7 +67,8 @@ npm run dev      # open the printed localhost URL
 - **Fog of war:** you see enemy stacks, but only learn who is in them when your
   units are close.
 - **Computer opponent** for either side, with three difficulty levels.
-- **Unit tooltips** on the map for the selected location.
+- **Two side panels:** game state on the left, the selected location's units and
+  orders on the right, with a short hover summary on the map.
 - **Undo** for your own moves until the enemy acts (never for attacks).
 - **War diary and replay** of the whole game.
 - **Sound and animations** (synthesised in the browser; animations respect

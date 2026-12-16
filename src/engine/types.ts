@@ -84,8 +84,10 @@ export interface Unit {
   acted: boolean;
   /** Attacked yesterday or today and has not rested: attack halved. */
   tired: boolean;
-  /** Has not moved for a full day: +1 defence column. Ukraine only. */
+  /** Dug in: attacks on its location are −1 column. Lost by moving or attacking, not by defending. */
   dugIn: boolean;
+  /** Day the unit was ordered to dig in; it is dug in from dusk of the following day. */
+  digInDay?: number;
   /** Moved at any point today (used for digging in). */
   movedToday: boolean;
   /** Airborne units may make one air assault per game. */
@@ -193,5 +195,7 @@ export type Action =
   | { type: 'airdrop'; unitId: string; to: string }
   | { type: 'demolish'; unitId: string; to: string }
   | { type: 'repair'; unitId: string; to: string }
+  | { type: 'digIn'; unitIds: string[] }
+  | { type: 'retreat'; unitIds: string[]; to: string }
   | { type: 'endActivation' }
   | { type: 'pass' };

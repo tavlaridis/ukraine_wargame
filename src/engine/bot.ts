@@ -12,6 +12,9 @@
 // counterattack only to retake objectives or at good odds, and otherwise stay
 // put so its units dig in.
 //
+// Both sides order every unit that can to dig in (a free order that moving
+// later cancels).
+//
 // The bot reads the true game state, so under fog of war it knows which
 // units sit in the stacks it can see. Positions are never hidden in this game,
 // so this only spares it guessing unit strengths.
@@ -19,6 +22,7 @@ import { GRAPH } from './graph';
 import {
   airdropTargets,
   attackTargets,
+  canDigIn,
   demolishTargets,
   holdColumn,
   isEncircled,
@@ -492,6 +496,10 @@ export function botAction(state: GameState): Action {
   const level = state.options.cpu === state.active ? (state.options.difficulty ?? 'normal') : 'normal';
   style = { ...DIFFICULTY_STYLE[level], seed: (state.rng ^ (state.history.length * 2654435761)) >>> 0 };
   try {
+    // Digging in is a free order that moving later simply cancels, so every
+    // unit that can starts digging; the rest of the turn is then played as usual.
+    const dig = canDigIn(state, state.units.filter((u) => u.side === state.active).map((u) => u.id));
+    if (dig.length) return { type: 'digIn', unitIds: dig };
     return state.active === 'RU' ? botRussia(state) : botUkraine(state);
   } finally {
     style = NORMAL;

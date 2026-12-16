@@ -221,3 +221,19 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .hp.worn { color: #ef6c00; }
 .hp.low { color: #c62828; }
 .hp-label, .hp-num { line-height: 1; color: #5b4a2c; }
+
+/* Two side panels: game state on the left, the selected location's units and orders on the right */
+.game-panel { order: -1; width: 300px; }
+.unit-panel { width: 340px; }
+.unit-panel .selection h3 { position: relative; padding-right: 28px; }
+.unit-panel .tip-close { position: absolute; top: -4px; right: 0; width: 26px; height: 26px; padding: 0; font-size: 18px; line-height: 1; border: none; background: none; color: #5b4a2c; }
+.unit-panel .tip-close:hover:not(:disabled) { background: #f1e8d2; }
+.unit-panel h4 { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #5b4a2c; }
+.group-box, .orders { border-top: 1px solid #e3d6b6; margin-top: 6px; }
+.order-buttons { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 4px; }
+.hint .o { color: #ef6c00; font-weight: 700; }
+.hover-tip { pointer-events: none; padding: 6px 8px; font-size: 12px; }
+.hover-tip h3 { margin: 0 0 4px; font-size: 12px; }
+.tip-unit { display: flex; align-items: center; gap: 6px; }
+.tip-unit .swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+.tip-hp { margin-left: auto; color: #555; }
