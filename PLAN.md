@@ -22,6 +22,7 @@ All rules, art and data here are our own.
 
 Like the German drive in the Ardennes, the Russian opening is a gamble on speed. Russia starts with overwhelming strength, initiative and freedom of movement, and has to turn that into Kyiv or the coast before Ukraine **stabilises** and the war becomes a battle of attrition that Russia cannot win inside 14 days. Every system pushes the same way:
 
+- **Planned offensive vs. surprised defender (Angelo, 16 Dec 2026).** As in the Ardennes, the attacker starts organised and committed; the defender is caught by surprise and wins by reinforcing. Russia starts with the bigger army, mostly infantry (motor rifle armies and brigades, airborne, DPR/LPR proxies, Rosgvardia), with every staging area full on day 1. Ukraine starts with thin peacetime garrisons at the front and in its cities, and most of its brigades arrive over days 2–8 as a reinforcement stream, on top of daily Territorial Defence. Russia is racing those arrivals.
 - **Russia peaks on day 1 and declines.** Its units are at full strength and in supply on day 1 but get no new divisions until late. The Logistics pool shrinks the further units drive and refills slowly, so a stalled column loses steam.
 - **Initiative drifts to Ukraine.** Besides the swings from combat, the track moves 1 point toward Ukraine at the dawn of days 4, 8 and 11 ("the shock wears off"). Russia can only hold it by taking cities.
 - **Ukraine gets stronger every day.** Territorial Defence brigades appear in held cities from day 2, regular reserves arrive from the west from day 4, and from about day 6 **Western aid** (anti-tank weapons) gives Ukrainian defenders +1 column against armour.
@@ -83,8 +84,8 @@ Each day runs:
 **Supply (the heart of 2022).** A unit is in supply if it can trace a path of friendly or empty nodes to a supply source within N edges (Russia: border nodes in Russia, Belarus and Crimea; Ukraine: any friendly major city or the western map edge). Out of supply: can't attack, loses a step at each dusk. Russia also has a daily **Logistics pool** that units must spend to attack far from the border, so long thrusts stall unless the player pauses to build up, like the Kyiv convoy.
 
 **Asymmetry.**
-- Russia: strong opening (initiative at +3, no fog on day 1), airborne drop on Hostomel on day 1, more armour, a fixed reinforcement schedule.
-- Ukraine: fewer heavy units at start but **mobilisation**: each day gains Territorial Defence units in held cities, and can blow up bridges. Defence bonus in cities makes Kyiv, Kharkiv, Chernihiv and Mykolaiv tough nuts.
+- Russia: strong opening (initiative at +3, no fog on day 1), airborne drop on Hostomel on day 1, a much larger and mostly infantry army on the board from day 1, and only a couple of late reinforcements.
+- Ukraine: a thin start (12 brigades) but **mobilisation**: about 20 brigades arrive on a schedule over days 2–8, Territorial Defence units form daily in held cities, and Ukraine can blow up bridges. Defence bonus in cities makes Kyiv, Kharkiv, Chernihiv and Mykolaiv tough nuts.
 
 **Fog of war** (milestone 3): you see enemy units adjacent to yours; others show only as "unknown unit" markers.
 
@@ -129,7 +130,7 @@ Tone: units and places are real, so the game presents the history straight with 
 ## 6. Milestones
 
 1. **MVP: playable skeleton (hot-seat).** Vite/TS/React scaffold, engine with state + actions, ~30-node test map, 8–10 units a side, 14 days with weather, initiative and alternating actions, move + combat + simple supply + victory check. *Goal: two people can finish a game.*
-2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page. *Done: 103 locations, 26 Russian and 24 Ukrainian formations at start plus 12 scheduled reinforcements and 16 Territorial Defence brigades. Bot-vs-bot Russia still wins only ~2/40, almost always because Mariupol holds; that is a milestone 5 question (see below).*
+2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page. *Done: 103 locations, 26 Russian and 24 Ukrainian formations at start plus 12 scheduled reinforcements and 16 Territorial Defence brigades. Bot-vs-bot Russia still wins only ~2/40, almost always because Mariupol holds; that is a milestone 5 question (see below). After the opening rework (bigger Russian start, Ukrainian reinforcement stream) Kyiv falls in about 26 of 40 bot games but Mariupol holds in all 40, so Russia still wins 0/40.*
 3. **Depth.** Logistics pool, bridge demolition, fog of war, readiness, combat odds preview, turn log/replay.
 4. **Online play.** Small WebSocket server (or hosted realtime DB) relaying actions, game lobby by code, reconnect.
 5. **Polish & balance.** Playtesting, tuning so either side can win, sound, animations, tutorial. *Optional:* a simple AI opponent.
