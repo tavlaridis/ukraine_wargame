@@ -10,8 +10,8 @@ All rules, art and data here are our own.
 
 | Side | Wins if… |
 |------|----------|
-| **Russia** | At any end-of-turn check it controls **all of Donetsk and Luhansk objectives** **AND** either **(a) Kyiv** or **(b) every Ukrainian coastal port** (the coastline is cut). Achieving this ends the game immediately (sudden death). |
-| **Ukraine** | Russia has not met the condition when the last turn ends. |
+| **Russia** | At any dusk check it controls **all of Donetsk and Luhansk objectives** **AND** either **(a) Kyiv** or **(b) every Ukrainian coastal port** (the coastline is cut). Achieving this ends the game immediately (sudden death). |
+| **Ukraine** | Russia has not met the condition when day 14 ends. |
 
 - **Kyiv** = the Kyiv city node(s). Russia must occupy them, not merely surround them.
 - **Coastline cut** = Russia controls every node tagged `port`: Izmail, Odesa, Mykolaiv, Kherson, Berdiansk, Mariupol (Odesa is the hard one, which is the point).
@@ -44,19 +44,35 @@ A **point-to-point network**, not hexes: ~70–90 nodes (cities, towns, key cros
 
 Kept deliberately simple: each rule should fit in one sentence on screen.
 
-**Turns.** One turn = 2 days, ~22 turns (24 Feb → ~8 Apr). Each turn: Russian phase, then Ukrainian phase. Each phase: *Supply check → Reinforcements → Move → Combat → Victory check*.
+**Days and actions.** The game is **14 turns, one per day (24 Feb → 9 Mar)**. Each day is played as a series of **actions** that alternate between the players. One action = activate the units on one node to **move**, **attack**, or **move then attack**. A unit can be activated once per day.
+
+Each day runs:
+1. **Dawn:** roll weather, decide initiative, check supply, place reinforcements.
+2. **Actions:** the side with initiative acts first, then the players alternate until both have used up their actions or passed.
+3. **Dusk:** out-of-supply losses, tired units recover if they did not act, victory check.
+
+**Weather** (rolled each dawn, weighted toward worse as March starts) sets the base number of actions per side:
+
+| Weather | Actions each | Effects |
+|---|---|---|
+| Clear / frozen ground | 4 | All roads open, air support available |
+| Overcast | 3 | No air support |
+| Rain / thaw | 2 | Minor roads closed to heavy units, +1 MP on roads |
+| Mud (*rasputitsa*) | 2 | Heavy units stay on highways, attacks off-road at −1 column |
+
+**Initiative** is a track from −3 (Ukraine) to +3 (Russia). It starts at +3. The side holding initiative acts first and gets **+1 action per point** (so Russia starts with 4+3 = 7 actions against Ukraine's 4 on a clear day). It moves toward the other side when an attack fails, a unit is destroyed, a unit runs out of supply, or the Logistics pool runs dry. It moves back when cities fall. So Russia's head start slips away unless it keeps winning.
 
 **Units.** Each counter has: name, insignia, type (armour, mech, motor rifle, airborne, marines, territorial defence, artillery), **strength steps (1–4)**, **movement points**, and **readiness** (fresh / tired). Losses remove steps; 0 steps = destroyed. Max 3 units per node.
 
-**Movement.** Spend MP along edges (highway 1, road 2, minor 3, crossing +1). Entering an enemy-adjacent node stops movement (zone of control). **Mud** turns (random from ~turn 8) make `minor` edges impassable for heavy units.
+**Movement.** Spend MP along edges (highway 1, road 2, minor 3, crossing +1). Entering an enemy-adjacent node stops movement (zone of control). Weather (see above) closes roads and slows movement.
 
-**Combat.** Attacker picks a target node and any adjacent units to join. Compare total attack vs defence (× terrain: city ×1.5, major city ×2, river crossing ×1.5) → odds column → one d6 on a small results table giving step losses for each side and defender retreat. Artillery adds support but cannot take ground. Attacking makes units *tired* (halved attack next turn unless they rest).
+**Combat.** Attacker picks a target node and any adjacent units to join. Compare total attack vs defence (× terrain: city ×1.5, major city ×2, river crossing ×1.5) → odds column → one d6 on a small results table giving step losses for each side and defender retreat. Artillery adds support but cannot take ground. Attacking makes units *tired* (halved attack next day unless they rest).
 
-**Supply (the heart of 2022).** A unit is in supply if it can trace a path of friendly or empty nodes to a supply source within N edges (Russia: border nodes in Russia, Belarus and Crimea; Ukraine: any friendly major city or the western map edge). Out of supply: can't attack, loses a step after 2 turns. Russia also has a per-turn **Logistics pool** that units must spend to attack far from the border, so long thrusts stall unless the player pauses to build up, like the Kyiv convoy.
+**Supply (the heart of 2022).** A unit is in supply if it can trace a path of friendly or empty nodes to a supply source within N edges (Russia: border nodes in Russia, Belarus and Crimea; Ukraine: any friendly major city or the western map edge). Out of supply: can't attack, loses a step at each dusk. Russia also has a daily **Logistics pool** that units must spend to attack far from the border, so long thrusts stall unless the player pauses to build up, like the Kyiv convoy.
 
 **Asymmetry.**
-- Russia: strong opening (first two turns no fog and bonus MP), airborne drop on Hostomel on turn 1, more armour, a fixed reinforcement schedule.
-- Ukraine: fewer heavy units at start but **mobilisation**: each turn gains Territorial Defence units in held cities, and can blow up bridges. Defence bonus in cities makes Kyiv, Kharkiv, Chernihiv and Mykolaiv tough nuts.
+- Russia: strong opening (initiative at +3, no fog on day 1), airborne drop on Hostomel on day 1, more armour, a fixed reinforcement schedule.
+- Ukraine: fewer heavy units at start but **mobilisation**: each day gains Territorial Defence units in held cities, and can blow up bridges. Defence bonus in cities makes Kyiv, Kharkiv, Chernihiv and Mykolaiv tough nuts.
 
 **Fog of war** (milestone 3): you see enemy units adjacent to yours; others show only as "unknown unit" markers.
 
@@ -100,15 +116,19 @@ Tone: units and places are real, so the game presents the history straight with 
 
 ## 6. Milestones
 
-1. **MVP: playable skeleton (hot-seat).** Vite/TS/React scaffold, engine with state + actions, ~30-node test map, 8–10 units a side, move + combat + simple supply + victory check, end-turn button. *Goal: two people can finish a game.*
+1. **MVP: playable skeleton (hot-seat).** Vite/TS/React scaffold, engine with state + actions, ~30-node test map, 8–10 units a side, 14 days with weather, initiative and alternating actions, move + combat + simple supply + victory check. *Goal: two people can finish a game.*
 2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page.
-3. **Depth.** Logistics pool, mud, bridge demolition, fog of war, readiness, combat odds preview, turn log/replay.
+3. **Depth.** Logistics pool, bridge demolition, fog of war, readiness, combat odds preview, turn log/replay.
 4. **Online play.** Small WebSocket server (or hosted realtime DB) relaying actions, game lobby by code, reconnect.
 5. **Polish & balance.** Playtesting, tuning so either side can win, sound, animations, tutorial. *Optional:* a simple AI opponent.
 
-## 7. Decisions needed from Angelo
+## 7. Decisions
 
-1. **Stack:** web (TypeScript + React + SVG) as recommended, or something else?
-2. **Multiplayer:** hot-seat first with online later (recommended), or online from day one?
-3. **Clock:** ~22 turns of 2 days ending early April, or a longer campaign?
-4. **Names:** real unit names (as above) or fictionalised ones?
+Settled with Angelo (16 Dec 2026):
+- **Stack:** web game (TypeScript + React + SVG).
+- **Players:** hot-seat, two players on one screen. Online play stays a later milestone.
+- **Clock:** 14 turns, one per day, with actions per day set by weather and initiative.
+
+Still open:
+1. **Names:** real unit names (as above) or fictionalised ones? *Assuming real names until told otherwise.*
+2. **Balance note:** historically Russia had not taken Kyiv or Odesa by 9 March, so 14 days is a tight clock. That suits a "hold out" game, but it means the Russian opening must be strong. Playtesting in milestone 5 will tune this.
