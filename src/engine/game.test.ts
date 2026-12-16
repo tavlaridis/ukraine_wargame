@@ -6,6 +6,7 @@ import {
   attackTargets,
   checkVictory,
   inSupply,
+  logisticsCost,
   newGame,
   previewCombat,
   reachableNodes,
@@ -153,7 +154,7 @@ describe('victory', () => {
 /** A random but legal player, used to check that full games always finish. */
 export function randomAction(s: GameState, rnd: () => number): Action {
   if (s.pending) {
-    const targets = attackTargets(s, s.pending.unitIds);
+    const targets = attackTargets(s, s.pending.unitIds).filter((t) => logisticsCost(s.active, t) <= s.logistics);
     if (targets.length && rnd() < 0.7) {
       return { type: 'attack', unitIds: s.pending.unitIds, target: targets[Math.floor(rnd() * targets.length)] };
     }
@@ -167,7 +168,7 @@ export function randomAction(s: GameState, rnd: () => number): Action {
   for (let tries = 0; tries < 10 && stacks.length; tries++) {
     const stack = stacks[Math.floor(rnd() * stacks.length)];
     const unitIds = ids(stack);
-    const targets = attackTargets(s, unitIds);
+    const targets = attackTargets(s, unitIds).filter((t) => logisticsCost(s.active, t) <= s.logistics);
     if (targets.length && supplied.has(stack[0].node) && rnd() < 0.6) {
       return { type: 'attack', unitIds, target: targets[Math.floor(rnd() * targets.length)] };
     }

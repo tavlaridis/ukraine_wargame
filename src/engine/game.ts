@@ -12,7 +12,17 @@ import {
   HEAVY,
   INITIATIVE_DRIFT_DAYS,
   LAST_DAY,
+  DEMOLITION_CHARGES,
+  DEMOLITION_FIRST_DAY,
+  LOGISTICS_DAILY,
+  LOGISTICS_FAR_RANGE,
+  LOGISTICS_FREE_RANGE,
+  LOGISTICS_MAX,
+  LOGISTICS_START,
   MAJOR_CITY_HOLD_COLUMN,
+  REPAIR_COST,
+  RU_AIR_RECON_RANGE,
+  SIGHT_RANGE,
   RU_SUPPLY_RANGE,
   STACK_LIMIT,
   WEATHER_INFO,
@@ -20,7 +30,7 @@ import {
   oddsColumn,
   weatherWeights,
 } from './rules';
-import type { Action, CombatReport, GameState, Side, Unit, Weather } from './types';
+import type { Action, CombatReport, GameOptions, GameState, LogEntry, Side, Unit, Weather } from './types';
 
 export const other = (s: Side): Side => (s === 'RU' ? 'UA' : 'RU');
 export const sideName = (s: Side): string => (s === 'RU' ? 'Russia' : 'Ukraine');
@@ -36,12 +46,16 @@ const emptyStats = () => ({
 // ---------------------------------------------------------------------------
 // Setup
 
-export function newGame(seed = Date.now() % 2147483647): GameState {
+/** Default: one human playing Russia against the computer's Ukraine, with fog of war. */
+export const DEFAULT_OPTIONS: GameOptions = { fog: true, cpu: 'UA' };
+
+export function newGame(seed = Date.now() % 2147483647, options: GameOptions = DEFAULT_OPTIONS): GameState {
   const control: Record<string, Side> = {};
   for (const n of GRAPH.nodes.values()) control[n.id] = n.owner;
   const units = SETUP.map((p, i) => makeUnit(`u${i + 1}`, p));
   const state: GameState = {
     seed,
+    options: { ...options },
     rng: seed,
     day: 1,
     weather: 'clear', // 24 February: cold and clear, the invasion's best day
@@ -53,6 +67,11 @@ export function newGame(seed = Date.now() % 2147483647): GameState {
     units,
     control,
     log: [],
+    logistics: LOGISTICS_START,
+    logisticsDry: false,
+    charges: DEMOLITION_CHARGES,
+    blownBridges: [],
+    history: [],
     lastCombat: null,
     stats: emptyStats(),
     tdSpawned: 0,
@@ -60,13 +79,24 @@ export function newGame(seed = Date.now() % 2147483647): GameState {
     winner: null,
     winReason: null,
   };
-  log(state, `— Day 1, ${DATES[0]} — The invasion begins. ${WEATHER_INFO.clear.label}.`);
+  log(state, `— Day 1, ${DATES[0]} — The invasion begins. ${WEATHER_INFO.clear.label}.`, { kind: 'day' });
   setDailyActions(state);
   return state;
 }
 
-function log(state: GameState, line: string) {
-  state.log.push(line);
+function log(state: GameState, text: string, extra: Omit<LogEntry, 'day' | 'text'> = {}) {
+  state.log.push({ day: state.day, text, ...extra });
+}
+
+/** Log something one side did at a location; under fog the other side only reads it if it can see there. */
+function sideLog(state: GameState, side: Side, node: string, text: string, kind: LogEntry['kind'] = 'event') {
+  const seen = visibleNodes(state, other(side)).has(node);
+  log(state, text, seen ? { kind } : { kind, hiddenFrom: other(side) });
+}
+
+/** The war diary as one side may read it. */
+export function logFor(state: GameState, viewer: Side | null): LogEntry[] {
+  return viewer ? state.log.filter((e) => e.hiddenFrom !== viewer) : state.log;
 }
 
 function setDailyActions(state: GameState) {
@@ -100,6 +130,113 @@ const enemyAt = (state: GameState, node: string, side: Side) => unitsAt(state, n
 const adjacentToEnemy = (state: GameState, node: string, side: Side) =>
   GRAPH.neighbours(node).some((n) => enemyAt(state, n.id, side));
 
+// --- Bridges --------------------------------------------------------------
+
+export const edgeKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+export const isBlown = (state: GameState, a: string, b: string) => state.blownBridges.includes(edgeKey(a, b));
+
+/** Roads out of a node that can be used for movement, supply and retreat (not over blown bridges). */
+export function links(state: GameState, node: string) {
+  const all = GRAPH.neighbours(node);
+  if (state.blownBridges.length === 0) return all;
+  return all.filter((n) => n.type !== 'crossing' || !isBlown(state, node, n.id));
+}
+
+/** Enemy zone of control: an enemy unit one intact road away. */
+const inEnemyZoc = (state: GameState, node: string, side: Side) =>
+  links(state, node).some((n) => enemyAt(state, n.id, side));
+
+/** Bridges this Ukrainian unit can blow from where it stands. */
+export function demolishTargets(state: GameState, unitId: string): string[] {
+  const u = getUnit(state, unitId);
+  if (u.side !== 'UA' || u.acted || state.control[u.node] !== 'UA') return [];
+  if (state.charges <= 0 || state.day < DEMOLITION_FIRST_DAY) return [];
+  return GRAPH.neighbours(u.node)
+    .filter((n) => n.type === 'crossing' && !isBlown(state, u.node, n.id))
+    .map((n) => n.id);
+}
+
+/** Blown bridges this Russian unit's engineers can span with a pontoon bridge. */
+export function repairTargets(state: GameState, unitId: string): string[] {
+  const u = getUnit(state, unitId);
+  if (u.side !== 'RU' || u.acted || state.logistics < REPAIR_COST) return [];
+  return GRAPH.neighbours(u.node)
+    .filter((n) => n.type === 'crossing' && isBlown(state, u.node, n.id) && !enemyAt(state, n.id, 'RU'))
+    .map((n) => n.id);
+}
+
+// --- Fog of war ----------------------------------------------------------
+
+/**
+ * Locations where a side can identify enemy units: its own units' locations and
+ * their neighbours (two roads out for Russian air reconnaissance in clear
+ * weather). Elsewhere it only knows that an enemy stack is there.
+ */
+export function visibleNodes(state: GameState, viewer: Side): Set<string> {
+  // No fog, and on day 1 Russia knows where everything is (it planned the invasion).
+  if (!state.options.fog || (viewer === 'RU' && state.day === 1)) return new Set(GRAPH.nodes.keys());
+  const range = viewer === 'RU' && state.weather === 'clear' ? RU_AIR_RECON_RANGE : SIGHT_RANGE;
+  const seen = new Set<string>();
+  let frontier: string[] = [];
+  for (const u of state.units) {
+    if (u.side !== viewer || seen.has(u.node)) continue;
+    seen.add(u.node);
+    frontier.push(u.node);
+  }
+  for (let step = 0; step < range; step++) {
+    const next: string[] = [];
+    for (const id of frontier) {
+      for (const n of GRAPH.neighbours(id)) {
+        if (!seen.has(n.id)) {
+          seen.add(n.id);
+          next.push(n.id);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return seen;
+}
+
+/** Ids of the enemy units a side can currently see. */
+export function visibleEnemyIds(state: GameState, viewer: Side): Set<string> {
+  const seen = visibleNodes(state, viewer);
+  return new Set(state.units.filter((u) => u.side !== viewer && seen.has(u.node)).map((u) => u.id));
+}
+
+// --- Logistics -----------------------------------------------------------
+
+/** Roads from each location to the nearest Russian depot, ignoring who holds what. */
+const DEPOT_DISTANCE: Map<string, number> = (() => {
+  const dist = new Map<string, number>();
+  const queue: string[] = [];
+  for (const n of GRAPH.nodes.values()) {
+    if (n.tags.includes('supply_ru')) {
+      dist.set(n.id, 0);
+      queue.push(n.id);
+    }
+  }
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const nb of GRAPH.neighbours(cur)) {
+      if (dist.has(nb.id)) continue;
+      dist.set(nb.id, dist.get(cur)! + 1);
+      queue.push(nb.id);
+    }
+  }
+  return dist;
+})();
+
+export const depotDistance = (node: string) => DEPOT_DISTANCE.get(node) ?? 99;
+
+/** Logistics points an attack on this location costs (Russia only). */
+export function logisticsCost(side: Side, target: string): number {
+  if (side !== 'RU') return 0;
+  const d = depotDistance(target);
+  return d <= LOGISTICS_FREE_RANGE ? 0 : d <= LOGISTICS_FAR_RANGE ? 1 : 2;
+}
+
 /** Nodes a side's supply line can pass through. Enemy-held cities block supply. */
 function supplyPassable(state: GameState, node: string, side: Side): boolean {
   if (enemyAt(state, node, side)) return false;
@@ -127,7 +264,7 @@ export function suppliedNodes(state: GameState, side: Side): Set<string> {
     const cur = queue.shift()!;
     const d = dist.get(cur)!;
     if (d >= range) continue;
-    for (const nb of GRAPH.neighbours(cur)) {
+    for (const nb of links(state, cur)) {
       if (dist.has(nb.id) || !supplyPassable(state, nb.id, side)) continue;
       dist.set(nb.id, d + 1);
       queue.push(nb.id);
@@ -152,7 +289,8 @@ function canUseEdge(state: GameState, type: keyof typeof EDGE_COST, heavy: boole
 
 /**
  * Nodes the given units (all on the same node) can move to this action,
- * with the path to each. Movement uses the slowest unit's MP.
+ * with the path to each. Movement uses the slowest unit's MP. Fog of war
+ * hides what enemy units are, not where they are, so it does not change this.
  */
 export function reachableNodes(state: GameState, unitIds: string[]): Map<string, string[]> {
   const result = new Map<string, string[]>();
@@ -162,7 +300,6 @@ export function reachableNodes(state: GameState, unitIds: string[]): Map<string,
   const start = units[0].node;
   const mp = Math.min(...units.map((u) => u.mp));
   const heavy = units.some((u) => HEAVY.includes(u.type));
-
   const best = new Map<string, { cost: number; path: string[] }>([[start, { cost: 0, path: [start] }]]);
   const open = [start];
   while (open.length) {
@@ -170,11 +307,13 @@ export function reachableNodes(state: GameState, unitIds: string[]): Map<string,
     const cur = open.shift()!;
     const { cost, path } = best.get(cur)!;
     // Movement stops on entering an enemy zone of control or an enemy-held city.
-    if (cur !== start && (adjacentToEnemy(state, cur, side) || (state.control[cur] !== side && GRAPH.isCity(cur)))) {
+    if (cur !== start && (inEnemyZoc(state, cur, side) || (state.control[cur] !== side && GRAPH.isCity(cur)))) {
       continue;
     }
     for (const nb of GRAPH.neighbours(cur)) {
-      const edgeCost = canUseEdge(state, nb.type, heavy);
+      let edgeCost = canUseEdge(state, nb.type, heavy);
+      // A blown bridge: foot units can still get across by boat, but it takes their whole move.
+      if (nb.type === 'crossing' && isBlown(state, cur, nb.id)) edgeCost = heavy || cur !== start ? null : mp;
       if (edgeCost === null) continue;
       const c = cost + edgeCost;
       if (c > mp) continue;
@@ -239,6 +378,8 @@ export interface CombatPreview {
   column: number;
   columnLabel: string;
   modifiers: string[];
+  /** Russian Logistics points this attack costs. */
+  logisticsCost: number;
 }
 
 export function previewCombat(state: GameState, unitIds: string[], target: string): CombatPreview {
@@ -296,6 +437,7 @@ export function previewCombat(state: GameState, unitIds: string[], target: strin
     column,
     columnLabel: CRT_COLUMNS[column],
     modifiers,
+    logisticsCost: logisticsCost(side, target),
   };
 }
 
@@ -317,7 +459,11 @@ export function canActivate(state: GameState, unitIds: string[]): string | null 
 // Actions
 
 export function applyAction(prev: GameState, action: Action): GameState {
-  const state = structuredClone(prev);
+  // The log and history only ever grow and their entries never change, so
+  // share the entries instead of deep-copying them on every action.
+  const state = structuredClone({ ...prev, log: [], history: [] }) as GameState;
+  state.log = prev.log.slice();
+  state.history = [...prev.history, action];
   state.lastCombat = null;
   const side = state.active;
 
@@ -327,9 +473,10 @@ export function applyAction(prev: GameState, action: Action): GameState {
       const paths = reachableNodes(state, action.unitIds);
       const path = paths.get(action.to);
       if (!path) throw new Error('That destination is out of reach.');
+      const dest = action.to;
       for (const id of action.unitIds) {
         const u = getUnit(state, id);
-        u.node = action.to;
+        u.node = dest;
         u.acted = true;
         u.movedToday = true;
         u.dugIn = false;
@@ -337,21 +484,22 @@ export function applyAction(prev: GameState, action: Action): GameState {
       for (const n of path.slice(1)) takeControl(state, n, side);
       state.actionsLeft[side]--;
       const units = action.unitIds.map((id) => getUnit(state, id));
-      log(state, `${sideName(side)}: ${units.map((u) => u.short).join(', ')} → ${GRAPH.node(action.to).name}.`);
-      offerFollowUpAttack(state, action.unitIds, action.to);
+      const names = units.map((u) => u.short).join(', ');
+      sideLog(state, side, dest, `${sideName(side)}: ${names} → ${GRAPH.node(dest).name}.`, 'move');
+      offerFollowUpAttack(state, action.unitIds, dest);
       break;
     }
     case 'airdrop': {
       assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, [action.unitId]));
       if (!airdropTargets(state, action.unitId).includes(action.to)) throw new Error('Invalid air assault target.');
       const u = getUnit(state, action.unitId);
-      u.node = action.to;
       u.acted = true;
       u.movedToday = true;
       u.airdropUsed = true;
-      takeControl(state, action.to, side);
       state.actionsLeft[side]--;
-      log(state, `${sideName(side)}: air assault! ${u.short} lands at ${GRAPH.node(action.to).name}.`);
+      u.node = action.to;
+      takeControl(state, action.to, side);
+      sideLog(state, side, action.to, `${sideName(side)}: air assault! ${u.short} lands at ${GRAPH.node(action.to).name}.`, 'move');
       offerFollowUpAttack(state, [u.id], action.to);
       break;
     }
@@ -369,9 +517,42 @@ export function applyAction(prev: GameState, action: Action): GameState {
       if (action.unitIds.some((id) => !supplied.has(getUnit(state, id).node))) {
         throw new Error('Out-of-supply units cannot attack.');
       }
+      const cost = logisticsCost(side, action.target);
+      if (cost > state.logistics) {
+        throw new Error(`Not enough Logistics: this attack needs ${cost}, the pool has ${state.logistics}.`);
+      }
+      if (cost > 0) {
+        state.logistics -= cost;
+        if (state.logistics === 0 && !state.logisticsDry) {
+          state.logisticsDry = true;
+          log(state, 'The Russian Logistics pool has run dry.', { kind: 'event' });
+        }
+      }
       if (!pending) state.actionsLeft[side]--;
       state.pending = null;
       resolveCombat(state, action.unitIds, action.target);
+      break;
+    }
+    case 'demolish': {
+      assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, [action.unitId]));
+      if (!demolishTargets(state, action.unitId).includes(action.to)) throw new Error('No bridge to blow there.');
+      const u = getUnit(state, action.unitId);
+      u.acted = true;
+      state.blownBridges.push(edgeKey(u.node, action.to));
+      state.charges--;
+      state.actionsLeft[side]--;
+      log(state, `Ukraine: ${u.short} blows the bridge between ${GRAPH.node(u.node).name} and ${GRAPH.node(action.to).name}.`, { kind: 'event' });
+      break;
+    }
+    case 'repair': {
+      assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, [action.unitId]));
+      if (!repairTargets(state, action.unitId).includes(action.to)) throw new Error('No blown bridge to span there.');
+      const u = getUnit(state, action.unitId);
+      u.acted = true;
+      state.blownBridges = state.blownBridges.filter((k) => k !== edgeKey(u.node, action.to));
+      state.logistics -= REPAIR_COST;
+      state.actionsLeft[side]--;
+      log(state, `Russia: engineers with ${u.short} throw a pontoon bridge across to ${GRAPH.node(action.to).name}.`, { kind: 'event' });
       break;
     }
     case 'endActivation': {
@@ -448,7 +629,7 @@ function inflictLosses(state: GameState, units: Unit[], steps: number): number {
 }
 
 function retreatNode(state: GameState, unit: Unit, attackerNode: string): string | null {
-  const options = GRAPH.neighbours(unit.node)
+  const options = links(state, unit.node)
     .map((n) => n.id)
     .filter(
       (id) =>
@@ -527,6 +708,7 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
     retreated,
     captured,
     modifiers: preview.modifiers,
+    logisticsCost: preview.logisticsCost,
   };
   state.lastCombat = report;
   log(
@@ -534,6 +716,7 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
     `${sideName(side)} attacks ${GRAPH.node(target).name}: ${preview.attack} vs ${preview.defence}, ` +
       `column ${preview.columnLabel}, roll ${roll}. Attacker −${aLoss}, defender −${dLoss}` +
       `${captured ? ', position taken' : retreated ? ', defender retreats' : ''}.`,
+    { kind: 'combat' },
   );
 }
 
@@ -550,7 +733,7 @@ function advanceTurn(state: GameState) {
 }
 
 function dusk(state: GameState) {
-  log(state, `Dusk, day ${state.day}.`);
+  log(state, `Dusk, day ${state.day}.`, { kind: 'day' });
   // Out-of-supply attrition (units in cities can hold out).
   let ruOutOfSupply = 0;
   for (const side of ['RU', 'UA'] as Side[]) {
@@ -559,9 +742,9 @@ function dusk(state: GameState) {
     for (const u of cut) {
       if (side === 'RU') ruOutOfSupply++;
       if (GRAPH.isCity(u.node)) {
-        log(state, `${u.short} is out of supply but holds out in ${GRAPH.node(u.node).name}.`);
+        sideLog(state, side, u.node, `${u.short} is out of supply but holds out in ${GRAPH.node(u.node).name}.`);
       } else {
-        log(state, `${u.short} is out of supply and loses a step.`);
+        sideLog(state, side, u.node, `${u.short} is out of supply and loses a step.`);
         inflictLosses(state, [u], 1);
       }
     }
@@ -577,7 +760,8 @@ function dusk(state: GameState) {
   const s = state.stats;
   const net =
     s.ruCitiesTaken + s.uaUnitsLost - s.uaCitiesTaken - s.ruUnitsLost - Math.floor(s.ruFailedAttacks / 2) -
-    (ruOutOfSupply > 0 ? 1 : 0);
+    (ruOutOfSupply > 0 ? 1 : 0) -
+    (state.logisticsDry ? 1 : 0);
   const shift = Math.sign(net) * (Math.abs(net) >= 3 ? 2 : Math.abs(net) >= 1 ? 1 : 0);
   if (shift !== 0) {
     state.initiative = clampInit(state.initiative + shift);
@@ -619,7 +803,9 @@ function dawn(state: GameState) {
   state.day++;
   state.stats = emptyStats();
   state.weather = rollWeather(state);
-  log(state, `— Day ${state.day}, ${DATES[state.day - 1]} — ${WEATHER_INFO[state.weather].label}.`);
+  log(state, `— Day ${state.day}, ${DATES[state.day - 1]} — ${WEATHER_INFO[state.weather].label}.`, { kind: 'day' });
+  state.logisticsDry = false;
+  state.logistics = Math.min(LOGISTICS_MAX, state.logistics + LOGISTICS_DAILY);
 
   if (INITIATIVE_DRIFT_DAYS.includes(state.day)) {
     state.initiative = clampInit(state.initiative - 1);
@@ -640,7 +826,7 @@ function dawn(state: GameState) {
     const node = arrivalNode(state, r.side, r.node);
     if (node) {
       state.units.push(makeUnit(`u${state.nextUnitNumber++}`, { ...r, node }));
-      log(state, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(node).name}.`);
+      sideLog(state, r.side, node, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(node).name}.`);
     } else {
       log(state, `${r.unit.name} cannot arrive: every entry point is blocked.`);
     }
@@ -657,7 +843,7 @@ function dawn(state: GameState) {
           unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS },
         }),
       );
-      log(state, `Mobilisation: ${td.name} forms in ${GRAPH.node(td.node).name}.`);
+      sideLog(state, 'UA', td.node, `Mobilisation: ${td.name} forms in ${GRAPH.node(td.node).name}.`);
       state.tdSpawned = i + 1;
       break;
     }

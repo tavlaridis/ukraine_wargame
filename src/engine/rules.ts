@@ -8,6 +8,23 @@ export const AIRDROP_RANGE = 3; // edges an air assault can jump
 export const WESTERN_AID_DAY = 6;
 export const INITIATIVE_DRIFT_DAYS = [4, 8, 11];
 
+// Russian Logistics pool. Attacks on targets further than LOGISTICS_FREE_RANGE
+// roads from a Russian depot cost points; beyond LOGISTICS_FAR_RANGE they cost double.
+export const LOGISTICS_START = 8;
+export const LOGISTICS_DAILY = 3;
+export const LOGISTICS_MAX = 8;
+export const LOGISTICS_FREE_RANGE = 1;
+export const LOGISTICS_FAR_RANGE = 3;
+/** Bridges Ukraine can blow in a game, from DEMOLITION_FIRST_DAY on (day 1 is the surprise). */
+export const DEMOLITION_CHARGES = 3;
+export const DEMOLITION_FIRST_DAY = 2;
+/** Fog of war: how many roads out each side can see. Russia's air reconnaissance sees further in clear weather. */
+export const SIGHT_RANGE = 1;
+export const RU_AIR_RECON_RANGE = 2;
+/** Logistics points a pontoon bridge costs Russian engineers. */
+export const REPAIR_COST = 1;
+
+
 export const DATES = [
   '24 Feb', '25 Feb', '26 Feb', '27 Feb', '28 Feb', '1 Mar', '2 Mar',
   '3 Mar', '4 Mar', '5 Mar', '6 Mar', '7 Mar', '8 Mar', '9 Mar',

@@ -1,10 +1,10 @@
 // Saving and loading games as JSON files.
 import { GRAPH } from './graph';
-import { LAST_DAY } from './rules';
-import type { GameState } from './types';
+import { DEMOLITION_CHARGES, LAST_DAY, LOGISTICS_MAX } from './rules';
+import type { GameState, LogEntry } from './types';
 
 export const SAVE_FORMAT = 'fourteen-days-save';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 interface SaveFile {
   format: string;
@@ -32,7 +32,32 @@ export function deserialiseGame(text: string): GameState {
     throw new Error('This save comes from a newer version of the game.');
   }
   checkState(state);
-  return state as GameState;
+  return migrate(state as GameState);
+}
+
+/** Bring a save from an older version up to date. */
+function migrate(s: GameState): GameState {
+  const old = s as unknown as Record<string, unknown>;
+  if (s.log.length && typeof (s.log[0] as unknown) === 'string') {
+    // Version 2 kept the diary as plain lines: recover the day from the day headers.
+    let day = 1;
+    s.log = (s.log as unknown as string[]).map((text): LogEntry => {
+      const m = /^— Day (\d+)/.exec(text);
+      if (m) day = Number(m[1]);
+      return { day, text, ...(m ? { kind: 'day' as const } : {}) };
+    });
+  }
+  if (!old.options) s.options = { fog: false, cpu: null };
+  if (s.options.cpu === undefined) s.options.cpu = null;
+  if (typeof old.logistics !== 'number') s.logistics = LOGISTICS_MAX;
+  if (typeof old.logisticsDry !== 'boolean') s.logisticsDry = false;
+  if (!Array.isArray(old.blownBridges)) s.blownBridges = [];
+  if (typeof old.charges !== 'number') s.charges = DEMOLITION_CHARGES;
+  if (!Array.isArray(old.history)) {
+    s.history = [];
+    s.noReplay = true;
+  }
+  return s;
 }
 
 function checkState(s: GameState | undefined): asserts s is GameState {

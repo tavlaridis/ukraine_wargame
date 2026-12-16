@@ -1,4 +1,4 @@
-import type { Badge, Unit } from '../engine/types';
+import type { Badge, Side, Unit } from '../engine/types';
 
 export const COUNTER_W = 46;
 export const COUNTER_H = 32;
@@ -212,6 +212,19 @@ export function Counter({ unit, x, y, selected, faded }: { unit: Unit; x: number
         </text>
       )}
       {unit.dugIn && <rect x={1} y={COUNTER_H - 3} width={COUNTER_W - 2} height={2} fill="#c9a227" />}
+    </g>
+  );
+}
+
+/** Fog of war: an enemy stack the viewer knows is there but cannot identify. */
+export function UnknownCounter({ side, x, y }: { side: Side; x: number; y: number }) {
+  const c = SIDE_COLOURS[side];
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <rect width={COUNTER_W} height={COUNTER_H} rx={3} fill={c.fill} stroke={c.edge} strokeWidth={1.2} opacity={0.8} />
+      <text x={COUNTER_W / 2} y={23} fontSize={20} textAnchor="middle" fill={c.text} fontWeight={800}>
+        ?
+      </text>
     </g>
   );
 }
