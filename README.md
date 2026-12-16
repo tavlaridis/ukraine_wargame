@@ -55,8 +55,8 @@ npm run dev      # open the printed localhost URL
   rivers, bridges, coastline and oblast borders.
 - **Real orders of battle:** about 50 formations at the start, each with its own
   name and insignia, plus a scheduled stream of Ukrainian reinforcements and a
-  Territorial Defence brigade each dawn, shown in a ticker along the bottom of
-  the map.
+  Territorial Defence brigade each dawn. A ticker along the bottom of the map
+  shows tomorrow's arrivals; hover a place name to find it on the map.
 - **Bulge-style systems:** weather, an initiative track that drifts towards
   Ukraine, a Russian Logistics pool, supply lines, encirclement and sieges,
   air assaults onto airfields, bridge demolition and pontoon repair, and
