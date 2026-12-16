@@ -26,6 +26,8 @@ export const RU_AIR_RECON_RANGE = 2;
 export const ENCIRCLED_DEFENCE = 0.5;
 /** Logistics points a pontoon bridge costs Russian engineers. */
 export const REPAIR_COST = 1;
+/** Actions a day added to (or taken from) the computer's side, by difficulty. */
+export const CPU_ACTION_BONUS = { easy: -1, normal: 0, hard: 1 } as const;
 
 
 export const DATES = [

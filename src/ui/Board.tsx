@@ -1,8 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
 import { unitsAt, visibleNodes } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import type { GameState, Side } from '../engine/types';
+import type { GameState, Side, Unit } from '../engine/types';
 import { GAME_MAP } from '../data/map';
-import { COUNTER_H, COUNTER_W, Counter, UnknownCounter } from './Counter';
+import { COUNTER_H, COUNTER_W, Counter, SIDE_COLOURS, UnknownCounter } from './Counter';
 import { MapView } from './MapView';
 
 interface Props {
@@ -18,8 +19,73 @@ interface Props {
   onHover: (id: string | null) => void;
 }
 
+interface Flash {
+  key: number;
+  node: string;
+  side: Side;
+}
+
+/** Locations that changed hands with the last action, so the board can flash them. */
+function useCaptureFlashes(state: GameState): Flash[] {
+  const prev = useRef(state.control);
+  const [flashes, setFlashes] = useState<Flash[]>([]);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = state.control;
+    if (before === state.control) return;
+    const changed = Object.keys(state.control).filter((id) => before[id] && before[id] !== state.control[id]);
+    // A new game or a loaded save changes everything at once: no fireworks.
+    if (changed.length === 0 || changed.length > 6) return;
+    const key = state.history.length;
+    setFlashes(changed.map((node) => ({ key, node, side: state.control[node] })));
+    const t = setTimeout(() => setFlashes([]), 1600);
+    return () => clearTimeout(t);
+  }, [state.control, state.history.length]);
+  return flashes;
+}
+
+/** The last combat, kept on the board for its animation even after the next action clears it. */
+function useCombatBurst(state: GameState) {
+  const [burst, setBurst] = useState<{ key: number; c: NonNullable<GameState['lastCombat']> } | null>(null);
+  const c = state.lastCombat;
+  const key = state.history.length;
+  useEffect(() => {
+    if (!c) return;
+    setBurst({ key, c });
+    const t = setTimeout(() => setBurst((b) => (b?.key === key ? null : b)), 2300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c]);
+  return burst;
+}
+
 export function Board({ state, viewer, selectedNode, selectedUnits, moveTargets, attackTargets, dropTargets, onNodeClick, onHover }: Props) {
   const seen = viewer ? visibleNodes(state, viewer) : null;
+  const flashes = useCaptureFlashes(state);
+  const burst = useCombatBurst(state);
+
+  // Every counter is drawn from one flat list in the engine's unit order, so
+  // React keeps each unit's element as it moves and the move can slide.
+  const stackIndex = new Map<string, number>();
+  const counters: { unit: Unit; x: number; y: number }[] = [];
+  const fogMarkers: { node: string; side: Side }[] = [];
+  for (const n of GAME_MAP.nodes) {
+    const stack = unitsAt(state, n.id);
+    if (stack.length === 0) continue;
+    if (viewer && seen && stack[0].side !== viewer && !seen.has(n.id)) {
+      fogMarkers.push({ node: n.id, side: stack[0].side });
+      continue;
+    }
+    stack.forEach((u, i) => stackIndex.set(u.id, i));
+  }
+  for (const u of state.units) {
+    const i = stackIndex.get(u.id);
+    if (i === undefined) continue;
+    const node = GRAPH.node(u.node);
+    // Fan the stack up and to the right; the last unit is drawn on top.
+    counters.push({ unit: u, x: node.x - COUNTER_W / 2 + i * 5, y: node.y - COUNTER_H / 2 - i * 5 });
+  }
+
   return (
     <MapView
       map={GAME_MAP}
@@ -35,28 +101,74 @@ export function Board({ state, viewer, selectedNode, selectedUnits, moveTargets,
           <circle key={`hl-${n.id}`} cx={n.x} cy={n.y} r={22} fill={hl} fillOpacity={0.18} stroke={hl} strokeWidth={3} className="pulse" />
         ) : null;
       })}
-      {GAME_MAP.nodes.map((n) => {
-        const stack = unitsAt(state, n.id);
-        const node = GRAPH.node(n.id);
-        if (stack.length === 0) return null;
-        const x = node.x - COUNTER_W / 2;
-        const y = node.y - COUNTER_H / 2;
-        // Fog of war: an enemy stack out of sight shows as a single unknown marker.
-        if (viewer && seen && stack[0].side !== viewer && !seen.has(n.id)) {
-          return <UnknownCounter key={`fog-${n.id}`} side={stack[0].side} x={x} y={y} />;
-        }
-        // Fan the stack up and to the right; the last unit is drawn on top.
-        return stack.map((u, i) => (
-          <Counter
-            key={u.id}
-            unit={u}
-            x={x + i * 5}
-            y={y - i * 5}
-            selected={selectedUnits.includes(u.id)}
-            faded={u.acted && u.side === state.active}
-          />
-        ));
+      {flashes.map((f) => {
+        const n = GRAPH.node(f.node);
+        return (
+          <g key={`cap-${f.key}-${f.node}`} className="capture-flash" style={{ transformOrigin: `${n.x}px ${n.y}px` }}>
+            <circle cx={n.x} cy={n.y} r={26} fill="none" stroke={SIDE_COLOURS[f.side].fill} strokeWidth={5} />
+          </g>
+        );
       })}
+      {fogMarkers.map((m) => {
+        const node = GRAPH.node(m.node);
+        return <UnknownCounter key={`fog-${m.node}`} side={m.side} x={node.x - COUNTER_W / 2} y={node.y - COUNTER_H / 2} />;
+      })}
+      {counters.map(({ unit, x, y }) => (
+        <Counter
+          key={unit.id}
+          unit={unit}
+          x={x}
+          y={y}
+          animate
+          selected={selectedUnits.includes(unit.id)}
+          faded={unit.acted && unit.side === state.active}
+        />
+      ))}
+      {burst && (
+        <CombatBurst
+          key={`boom-${burst.key}`}
+          target={burst.c.target}
+          from={burst.c.from}
+          heavy={burst.c.defenderLosses + burst.c.attackerLosses > 0}
+          side={burst.c.attackerSide}
+        />
+      )}
     </MapView>
+  );
+}
+
+/** Shells arcing from the attackers onto the target, then a blast. */
+function CombatBurst({ target, from, heavy, side }: { target: string; from: string; heavy: boolean; side: Side }) {
+  const t = GRAPH.node(target);
+  const f = GRAPH.node(from);
+  const colour = SIDE_COLOURS[side].fill;
+  return (
+    <g className="combat-burst" pointerEvents="none">
+      {f.id !== t.id && (
+        <line x1={f.x} y1={f.y} x2={t.x} y2={t.y} stroke={colour} strokeWidth={4} strokeLinecap="round" className="salvo" pathLength={1} />
+      )}
+      <g className="blast" style={{ transformOrigin: `${t.x}px ${t.y}px` }}>
+        <circle cx={t.x} cy={t.y} r={heavy ? 30 : 20} fill="#ffb300" opacity={0.75} />
+        <circle cx={t.x} cy={t.y} r={heavy ? 18 : 12} fill="#fff3c4" />
+        {Array.from({ length: 8 }, (_, i) => {
+          const a = (i / 8) * Math.PI * 2;
+          const r1 = heavy ? 24 : 16;
+          const r2 = heavy ? 42 : 30;
+          return (
+            <line
+              key={i}
+              x1={t.x + Math.cos(a) * r1}
+              y1={t.y + Math.sin(a) * r1}
+              x2={t.x + Math.cos(a) * r2}
+              y2={t.y + Math.sin(a) * r2}
+              stroke="#e65100"
+              strokeWidth={3}
+              strokeLinecap="round"
+            />
+          );
+        })}
+      </g>
+      <circle cx={t.x} cy={t.y} r={14} fill="#5d4037" className="smoke" style={{ transformOrigin: `${t.x}px ${t.y}px` }} />
+    </g>
   );
 }

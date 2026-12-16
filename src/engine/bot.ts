@@ -30,7 +30,7 @@ import {
   unitsAt,
 } from './game';
 import { CRT } from './rules';
-import type { Action, GameState, Side, Unit } from './types';
+import type { Action, Difficulty, GameState, Side, Unit } from './types';
 
 // ---------------------------------------------------------------------------
 // Static map facts
@@ -113,9 +113,41 @@ interface Candidate {
   action: Action;
 }
 
+/**
+ * How the bot plays this turn. On easy it adds a random wobble to every score,
+ * so it often picks a merely decent action over the best one, and it attacks
+ * less readily. The wobble is seeded from the game state, so a game replays
+ * the same way and tests stay deterministic.
+ */
+interface Style {
+  noise: number;
+  /** Extra odds columns the bot wants before it attacks. */
+  caution: number;
+  /** How much of the threat Ukraine's garrisons try to match (1 = fully). */
+  guard: number;
+  seed: number;
+}
+
+const NORMAL: Style = { noise: 0, caution: 0, guard: 1, seed: 0 };
+let style: Style = NORMAL;
+
+function hash(a: number, b: number): number {
+  let h = (a ^ Math.imul(b + 0x9e3779b9, 0x85ebca6b)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
 function best(cands: Candidate[]): Candidate | null {
   let top: Candidate | null = null;
-  for (const c of cands) if (!top || c.score > top.score) top = c;
+  let topScore = -Infinity;
+  cands.forEach((c, i) => {
+    const sc = style.noise ? c.score + (hash(style.seed, i) - 0.5) * 2 * style.noise : c.score;
+    if (sc > topScore) {
+      top = c;
+      topScore = sc;
+    }
+  });
   return top;
 }
 
@@ -197,7 +229,7 @@ const urgency = (state: GameState) => Math.max(0, Math.min(1, (state.day - 6) / 
 function ruAttackScore(state: GameState, ids: string[], target: string, ring: Map<string, number>, from?: string): number {
   const e = estimate(state, ids, target, from);
   const u = urgency(state);
-  if (e.cost > state.logistics || e.column < (u > 0.5 ? 1 : 2)) return -99;
+  if (e.cost > state.logistics || e.column < (u > 0.5 ? 1 : 2) + style.caution) return -99;
   // Taking a ring position around a fortress city is worth nearly as much as the city.
   const stake = Math.max(ruValue(state, target), ring.get(target) ?? 0);
   return (
@@ -362,7 +394,7 @@ function botUkraine(state: GameState): Action {
     const t = threat.get(id)!;
     if (t <= 0) return 0;
     // Kyiv keeps a standing garrison even before the Russians arrive.
-    const want = Math.max(t * 1.1, GRAPH.has(id, 'kyiv') ? 14 : 0);
+    const want = Math.max(t * 1.1, GRAPH.has(id, 'kyiv') ? 14 : 0) * style.guard;
     return Math.max(0, want - uaDefence(units, id));
   };
   const need = new Map(ALL_NODES.map((id) => [id, deficit(id, garrison.get(id) ?? [])]));
@@ -434,7 +466,7 @@ function botUkraine(state: GameState): Action {
 
 function uaAttackScore(state: GameState, ids: string[], target: string, node: string, leaveCost: number): number {
   const e = estimate(state, ids, target);
-  if (e.column < 3) return -99;
+  if (e.column < 3 + style.caution) return -99;
   // Retaking an objective is worth far more than killing steps.
   let stake = state.control[target] === 'RU' ? uaValue(state, target) * (GRAPH.has(target, 'donbas') || GRAPH.has(target, 'kyiv') ? 1 : 0.5) : 2;
   // Breaking a siege ring around Kyiv.
@@ -449,6 +481,19 @@ function uaAttackScore(state: GameState, ids: string[], target: string, node: st
 
 // ---------------------------------------------------------------------------
 
+/** Bot tuning per difficulty. Only the computer's side in a human-vs-computer game uses it. */
+export const DIFFICULTY_STYLE: Record<Difficulty, Omit<Style, 'seed'>> = {
+  easy: { noise: 6, caution: 1, guard: 0.8 },
+  normal: { noise: 0, caution: 0, guard: 1 },
+  hard: { noise: 0, caution: 0, guard: 1 },
+};
+
 export function botAction(state: GameState): Action {
-  return state.active === 'RU' ? botRussia(state) : botUkraine(state);
+  const level = state.options.cpu === state.active ? (state.options.difficulty ?? 'normal') : 'normal';
+  style = { ...DIFFICULTY_STYLE[level], seed: (state.rng ^ (state.history.length * 2654435761)) >>> 0 };
+  try {
+    return state.active === 'RU' ? botRussia(state) : botUkraine(state);
+  } finally {
+    style = NORMAL;
+  }
 }

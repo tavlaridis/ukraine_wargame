@@ -139,7 +139,17 @@ export interface GameOptions {
   fog: boolean;
   /** The side the computer plays, or null for two humans on one screen. */
   cpu: Side | null;
+  /** How well the computer plays. Normal is the balanced game; missing means normal. */
+  difficulty?: Difficulty;
 }
+
+/**
+ * Computer opponent strength. Easy: the computer plays loosely and cautiously
+ * and gets one action a day fewer. Normal: the balanced game. Hard: the computer
+ * gets one extra action a day. Only the computer's side is affected; hot-seat
+ * games ignore it.
+ */
+export type Difficulty = 'easy' | 'normal' | 'hard';
 
 export interface GameState {
   seed: number;

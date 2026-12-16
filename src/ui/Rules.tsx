@@ -191,6 +191,12 @@ function HowToPlay() {
       <ul>
         <li>Scroll to zoom, drag to pan, ⤢ shows the whole map.</li>
         <li>New game lets you play Russia or Ukraine against the computer (the default is Russia against a computer Ukraine) or two players on one screen, with or without fog of war.</li>
+        <li>
+          Against the computer, choose its difficulty. <b>Normal</b> is the balanced game. On <b>Easy</b> the computer plays more loosely and
+          cautiously and gets one action a day fewer; on <b>Hard</b> it gets one extra action a day. Difficulty never changes the rules for
+          you or for two-player games.
+        </li>
+        <li>The <b>Tutorial</b> button starts a guided first game as Russia against an easy computer. The speaker button turns sound on and off.</li>
         <li>The game autosaves in this browser. Save to file / Load file keeps a game to send or continue elsewhere.</li>
       </ul>
     </>

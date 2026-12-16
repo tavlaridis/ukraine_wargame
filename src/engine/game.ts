@@ -10,6 +10,7 @@ import {
   CRT_COLUMNS,
   DATES,
   EDGE_COST,
+  CPU_ACTION_BONUS,
   HEAVY,
   INITIATIVE_DRIFT_DAYS,
   LAST_DAY,
@@ -107,6 +108,9 @@ function setDailyActions(state: GameState) {
     RU: base + Math.max(0, state.initiative),
     UA: base + Math.max(0, -state.initiative),
   };
+  // Difficulty: the computer gets one action a day more (hard) or fewer (easy).
+  const cpu = state.options.cpu;
+  if (cpu) state.actionsLeft[cpu] = Math.max(1, state.actionsLeft[cpu] + CPU_ACTION_BONUS[state.options.difficulty ?? 'normal']);
   state.passed = { RU: false, UA: false };
   state.active = state.initiative >= 0 ? 'RU' : 'UA';
   log(
