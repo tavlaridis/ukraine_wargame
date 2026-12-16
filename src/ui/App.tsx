@@ -24,10 +24,10 @@ import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
 import type { Action, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
-import { REINFORCEMENTS } from '../data/units';
 import { Board } from './Board';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 import { Editor } from './Editor';
+import { ReinforcementTicker } from './ReinforcementTicker';
 import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
 import { Rules } from './Rules';
@@ -369,6 +369,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           onNodeClick={onNodeClick}
           onHover={setHover}
         />
+        {!state.winner && <ReinforcementTicker day={state.day} />}
         {preview && hover && (
           <div className="odds-tip">
             <b>Attack {GRAPH.node(hover).name}</b>
@@ -453,8 +454,6 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <Objective label="Kyiv" held={obj.kyiv.held} total={obj.kyiv.total} />
           <Objective label="Every port (cut the coast)" held={obj.ports.held} total={obj.ports.total} />
         </section>
-
-        <Upcoming day={state.day} />
 
         <section className="selection">
           {state.pending ? (
@@ -742,22 +741,6 @@ function WarDiary({ state, viewer }: { state: GameState; viewer: Side | null }) 
               ))}
           </ol>
           )}
-        </div>
-      ))}
-    </section>
-  );
-}
-
-/** Scheduled reinforcements due at the next dawn. */
-function Upcoming({ day }: { day: number }) {
-  const next = REINFORCEMENTS.filter((r) => r.day === day + 1);
-  if (next.length === 0 || day >= LAST_DAY) return null;
-  return (
-    <section className="upcoming">
-      <h3>Arriving tomorrow</h3>
-      {next.map((r) => (
-        <div key={r.unit.name} style={{ color: SIDE_COLOURS[r.side].fill }}>
-          {r.unit.short} at {GRAPH.node(r.node).name}
         </div>
       ))}
     </section>
