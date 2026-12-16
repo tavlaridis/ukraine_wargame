@@ -140,6 +140,5 @@ Settled with Angelo (16 Dec 2026):
 - **Stack:** web game (TypeScript + React + SVG).
 - **Players:** hot-seat, two players on one screen. Online play stays a later milestone.
 - **Clock:** 14 turns, one per day, with actions per day set by weather and initiative.
-
 - **Names:** real unit names.
 - **Balance:** a Bulge-style race. Russia needs a decisive first strike before Ukraine stabilises (see section 1a). Historically Russia had not taken Kyiv or Odesa by 9 March, so the Russian opening must be strong enough to make a win possible. Playtesting in milestone 5 tunes the numbers.
