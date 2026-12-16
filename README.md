@@ -1,28 +1,77 @@
 # Fourteen Days: Ukraine 2022
 
-A two-player, hot-seat operational wargame of the opening of the 2022 invasion,
-in the style of *Battle of the Bulge*: simple chunky units, a point-to-point road
-map, and an attacker racing the clock. Russia has 14 days (24 Feb – 9 Mar) to take
-the Donbas **and** either Kyiv or every Ukrainian port. Ukraine wins by holding on.
+An operational wargame of the opening fortnight of the 2022 invasion of Ukraine,
+in the style of *Battle of the Bulge*: simple chunky units with real formation
+names and insignia, a point-to-point road map, and an attacker racing the clock.
+Play against the computer (as either side) or with two players on one screen.
 
-See [PLAN.md](PLAN.md) for the full design and milestones. All planned milestones
-are done: the full map of Ukraine and order of battle, logistics, fog of war and
-replays, a computer opponent for either side with three difficulty levels,
-hot-seat play for two on one screen, sound, animations and a guided tutorial.
+![Day 1: the 47th Guards Tank Division, 6th Combined Arms Army and 11th Army Corps selected at Belgorod (unit tooltip on the map), with the odds of an attack on Kharkiv shown](docs/screenshot.png)
 
-## Play
+## How to win
+
+The game lasts 14 days, one turn per day, from 24 February to 9 March 2022.
+
+| Side | Wins if… |
+|---|---|
+| **Russia** | At any dusk it holds **all six Donetsk and Luhansk objectives** (Starobilsk, Sievierodonetsk, Lysychansk, Sloviansk, Kramatorsk, Bakhmut) **and** either **Kyiv** or **every Ukrainian port** (the coastline is cut). The game ends at once. |
+| **Ukraine** | Russia has not done that by the end of day 14. Like the Allies in the Ardennes, Ukraine wins by holding on. |
+
+Russia starts with the bigger, organised army and the initiative. Ukraine starts
+thin and surprised, and its brigades arrive day by day. Russia has to break
+through before those reinforcements and the shift in initiative turn the war
+into an attrition battle it cannot win in two weeks.
+
+## Run it
+
+You need a current [Node.js](https://nodejs.org/) LTS release.
 
 ```bash
 npm install
 npm run dev      # open the printed localhost URL
 ```
 
-New players get a welcome screen offering the **Tutorial**, a guided first game.
-Click a location with your units to select them (untick any you want to leave
-behind). Green locations are move destinations, red ones are attack targets;
-hover a red one to see the odds. Scroll to zoom and drag to pan. **Rules & units**
-explains everything and lists both orders of battle. The game autosaves in the
-browser; **Save to file** / **Load file** keep a game to continue elsewhere.
+`npm run build` makes a static site in `dist/` that you can host anywhere.
+
+## How to play
+
+- On the first visit a welcome screen offers the **Tutorial**, a guided first
+  game as Russia against an easy computer. **New game** lets you pick Human vs
+  computer (the default, either side) or two players on one screen, and the
+  computer's difficulty (easy, normal, hard).
+- Each day starts with weather and initiative, which set how many actions each
+  side gets. Sides alternate actions; the side with the initiative goes first.
+- Click a location with your units to select them. A tooltip beside it on the
+  map lists the units there with their strengths; untick any you want to leave
+  behind. Click the location again, or empty map, to close it. **Green** locations are move destinations and **red** ones are attack
+  targets. Hover a red one to see the odds and the six possible die results.
+- Scroll to zoom and drag to pan. **Rules & units** explains every rule and
+  lists both orders of battle.
+- The game autosaves in the browser. **Save to file** and **Load file** keep a
+  game to continue elsewhere.
+
+## Features
+
+- **Full map of Ukraine:** 103 locations joined by main and minor roads, with
+  rivers, bridges, coastline and oblast borders.
+- **Real orders of battle:** about 50 formations at the start, each with its own
+  name and insignia, plus a scheduled stream of Ukrainian reinforcements and a
+  Territorial Defence brigade each dawn, shown in a ticker along the bottom of
+  the map.
+- **Bulge-style systems:** weather, an initiative track that drifts towards
+  Ukraine, a Russian Logistics pool, supply lines, encirclement and sieges,
+  air assaults onto airfields, bridge demolition and pontoon repair, and
+  dug-in defenders.
+- **Fog of war:** you see enemy stacks, but only learn who is in them when your
+  units are close.
+- **Computer opponent** for either side, with three difficulty levels.
+- **Unit tooltips** on the map for the selected location.
+- **Undo** for your own moves until the enemy acts (never for attacks).
+- **War diary and replay** of the whole game.
+- **Sound and animations** (synthesised in the browser; animations respect
+  "reduce motion").
+- **Map editor** for changing locations and roads.
+
+See [PLAN.md](PLAN.md) for the full design, the balance notes and the milestones.
 
 ## Editing the map
 
