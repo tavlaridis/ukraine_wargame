@@ -18,6 +18,18 @@ All rules, art and data here are our own.
 - **Donetsk/Luhansk** = a set of objective nodes in each oblast (e.g. Kramatorsk, Sloviansk, Sievierodonetsk, Lysychansk, Mariupol). Russia starts holding the 2014 separatist areas.
 - Optional later: a **points tiebreak** (cities held, units destroyed) so a narrow Ukrainian survival and a rout read differently.
 
+## 1a. Design intent: a race before the front hardens
+
+Like the German drive in the Ardennes, the Russian opening is a gamble on speed. Russia starts with overwhelming strength, initiative and freedom of movement, and has to turn that into Kyiv or the coast before Ukraine **stabilises** and the war becomes a battle of attrition that Russia cannot win inside 14 days. Every system pushes the same way:
+
+- **Russia peaks on day 1 and declines.** Its units are at full strength and in supply on day 1 but get no new divisions until late. The Logistics pool shrinks the further units drive and refills slowly, so a stalled column loses steam.
+- **Initiative drifts to Ukraine.** Besides the swings from combat, the track moves 1 point toward Ukraine at the dawn of days 4, 8 and 11 ("the shock wears off"). Russia can only hold it by taking cities.
+- **Ukraine gets stronger every day.** Territorial Defence brigades appear in held cities from day 2, regular reserves arrive from the west from day 4, and from about day 6 **Western aid** (anti-tank weapons) gives Ukrainian defenders +1 column against armour.
+- **Ukrainian positions harden.** A Ukrainian unit that does not move for a whole day gets a **Dug In** marker: +1 defence column, and Russian attacks against it make the attackers tired. By the second week, an unbroken Ukrainian line is very costly to crack.
+- **Speed wins, sieges lose.** Bypassing a city is legal, but cities left in Ukrainian hands block supply lines through them. So Russia must choose between racing for Kyiv or Odesa and clearing its flanks. That is the central dilemma of the game.
+
+The target feel is: days 1–4 are fluid, with breakthroughs and encirclements; days 5–9 are the crisis, where Russia makes or misses its decisive push; days 10–14 are a grinding line where Russia needs a big earlier gain to still win.
+
 ## 2. Tech stack (recommendation)
 
 **TypeScript + Vite, rendered in the browser with SVG, no backend for the MVP.**
@@ -129,6 +141,5 @@ Settled with Angelo (16 Dec 2026):
 - **Players:** hot-seat, two players on one screen. Online play stays a later milestone.
 - **Clock:** 14 turns, one per day, with actions per day set by weather and initiative.
 
-Still open:
-1. **Names:** real unit names (as above) or fictionalised ones? *Assuming real names until told otherwise.*
-2. **Balance note:** historically Russia had not taken Kyiv or Odesa by 9 March, so 14 days is a tight clock. That suits a "hold out" game, but it means the Russian opening must be strong. Playtesting in milestone 5 will tune this.
+- **Names:** real unit names.
+- **Balance:** a Bulge-style race. Russia needs a decisive first strike before Ukraine stabilises (see section 1a). Historically Russia had not taken Kyiv or Odesa by 9 March, so the Russian opening must be strong enough to make a win possible. Playtesting in milestone 5 tunes the numbers.
