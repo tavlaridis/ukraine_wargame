@@ -1,0 +1,60 @@
+// Tunable rule constants. Balance changes should mostly happen here.
+import type { UnitType, Weather } from './types';
+
+export const LAST_DAY = 14;
+export const STACK_LIMIT = 3;
+export const RU_SUPPLY_RANGE = 4; // edges from a Russian depot
+export const AIRDROP_RANGE = 3; // edges an air assault can jump
+export const WESTERN_AID_DAY = 6;
+export const INITIATIVE_DRIFT_DAYS = [4, 8, 11];
+
+export const DATES = [
+  '24 Feb', '25 Feb', '26 Feb', '27 Feb', '28 Feb', '1 Mar', '2 Mar',
+  '3 Mar', '4 Mar', '5 Mar', '6 Mar', '7 Mar', '8 Mar', '9 Mar',
+];
+
+export const WEATHER_INFO: Record<Weather, { label: string; actions: number; note: string }> = {
+  clear: { label: 'Clear, frozen ground', actions: 4, note: 'All roads open. Russian air support (+1 column).' },
+  overcast: { label: 'Overcast', actions: 3, note: 'No air support.' },
+  rain: { label: 'Rain / thaw', actions: 2, note: 'Minor roads closed to heavy units; roads cost +1.' },
+  mud: { label: 'Mud (rasputitsa)', actions: 2, note: 'Heavy units on highways only; off-highway attacks −1 column.' },
+};
+
+/** Weather odds by period, as weights for [clear, overcast, rain, mud]. */
+export function weatherWeights(day: number): [number, number, number, number] {
+  if (day <= 5) return [3, 2, 1, 0];
+  if (day <= 10) return [2, 2, 1, 1];
+  return [1, 2, 2, 2];
+}
+
+export const HEAVY: UnitType[] = ['armour', 'mech'];
+
+export const EDGE_COST = { highway: 1, road: 2, minor: 3, crossing: 3 } as const;
+
+/** Combat results table: [attacker steps lost, defender steps lost, defender retreats]. */
+export type CrtResult = [number, number, 0 | 1];
+
+export const CRT_COLUMNS = ['1:3', '1:2', '1:1', '1.5:1', '2:1', '3:1', '4:1', '6:1'];
+const COLUMN_THRESHOLDS = [0.5, 1, 1.5, 2, 3, 4, 6];
+
+/** Defenders in cities ignore retreat results below these columns (3:1 and 4:1). */
+export const CITY_HOLD_COLUMN = 5;
+export const MAJOR_CITY_HOLD_COLUMN = 6;
+
+export function oddsColumn(ratio: number): number {
+  let col = 0;
+  for (const t of COLUMN_THRESHOLDS) if (ratio >= t) col++;
+  return col;
+}
+
+// Rows are columns; entries indexed by d6 roll 1..6.
+export const CRT: CrtResult[][] = [
+  /* 1:3   */ [[2, 0, 0], [2, 0, 0], [2, 0, 0], [1, 0, 0], [1, 0, 0], [1, 1, 0]],
+  /* 1:2   */ [[2, 0, 0], [2, 0, 0], [1, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]],
+  /* 1:1   */ [[2, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 0], [0, 1, 0], [0, 1, 1]],
+  /* 1.5:1 */ [[1, 0, 0], [1, 1, 0], [0, 1, 0], [1, 1, 1], [0, 1, 1], [0, 2, 1]],
+  /* 2:1   */ [[1, 1, 0], [0, 1, 0], [1, 1, 1], [0, 1, 1], [0, 1, 1], [0, 2, 1]],
+  /* 3:1   */ [[1, 1, 0], [0, 1, 1], [0, 1, 1], [1, 2, 1], [0, 2, 1], [0, 2, 1]],
+  /* 4:1   */ [[0, 1, 1], [0, 1, 1], [1, 2, 1], [0, 2, 1], [0, 2, 1], [0, 3, 1]],
+  /* 6:1   */ [[0, 1, 1], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0, 3, 1], [0, 3, 1]],
+];
