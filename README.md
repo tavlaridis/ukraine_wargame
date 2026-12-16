@@ -5,8 +5,11 @@ in the style of *Battle of the Bulge*: simple chunky units, a point-to-point roa
 map, and an attacker racing the clock. Russia has 14 days (24 Feb – 9 Mar) to take
 the Donbas **and** either Kyiv or every Ukrainian port. Ukraine wins by holding on.
 
-See [PLAN.md](PLAN.md) for the full design and milestones. This is **milestone 1**:
-a playable skeleton on a ~50-location test map.
+See [PLAN.md](PLAN.md) for the full design and milestones. This is **milestone 2**:
+the full map of Ukraine (103 locations over real coastlines, rivers and oblast
+borders), the complete order of battle with unique insignia for every formation,
+a reinforcement schedule, a map editor, save/load to file and an in-game rules
+and order-of-battle page.
 
 ## Play
 
@@ -17,8 +20,18 @@ npm run dev      # open the printed localhost URL
 
 Click a location with your units to select them (untick any you want to leave
 behind). Green locations are move destinations, red ones are attack targets;
-hover a red one to see the odds. The **Rules** button explains everything.
-The game autosaves in the browser.
+hover a red one to see the odds. Scroll to zoom and drag to pan. **Rules & units**
+explains everything and lists both orders of battle. The game autosaves in the
+browser; **Save to file** / **Load file** keep a game to continue elsewhere.
+
+## Editing the map
+
+Click **Map editor**. Drag locations, click one to rename it or change its tags and
+links, click a road to change its type, or use **Add location** and **Link /
+unlink**. The draft is kept in your browser. When it looks right, **Download
+map.json** and replace `src/data/map.json` with it (one location or link per line,
+so the diff is readable). The editor warns about anything that would break the
+scenario, such as removing a location where units start.
 
 ## Develop
 
@@ -31,5 +44,9 @@ BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
 - `src/engine/` – pure rules engine (state + action → new state, seeded RNG). No UI code.
   - `rules.ts` holds the tunable numbers (combat table, weather, supply range).
   - `bot.ts` is a simple greedy player used for balance checks.
-- `src/data/` – test map and order of battle.
-- `src/ui/` – React + SVG board and side panel.
+- `src/data/` – game data:
+  - `map.json` – locations (with board x/y, tags and starting owner) and links.
+  - `units.ts` – order of battle, insignia, reinforcement schedule and Territorial Defence list.
+  - `geography.json` – background coastlines, rivers, reservoirs and oblast borders,
+    simplified from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
+- `src/ui/` – React + SVG board (`MapView` handles zoom/pan), side panel, rules page and map editor.

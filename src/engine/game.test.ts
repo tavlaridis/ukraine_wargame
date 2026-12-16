@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_MAP } from '../data/map';
+import { GAME_MAP } from '../data/map';
 import {
   airdropTargets,
   applyAction,
@@ -22,7 +22,7 @@ describe('setup', () => {
   it('places every unit on a real node within stacking limits', () => {
     const s = newGame(1);
     for (const u of s.units) expect(GRAPH.nodes.has(u.node)).toBe(true);
-    for (const n of TEST_MAP.nodes) expect(unitsAt(s, n.id).length).toBeLessThanOrEqual(STACK_LIMIT);
+    for (const n of GAME_MAP.nodes) expect(unitsAt(s, n.id).length).toBeLessThanOrEqual(STACK_LIMIT);
   });
 
   it('starts on day 1 with Russia holding +3 initiative and 7 actions against 4', () => {
@@ -36,14 +36,14 @@ describe('setup', () => {
     const seen = new Set(['kyiv']);
     const q = ['kyiv'];
     while (q.length) for (const n of GRAPH.neighbours(q.shift()!)) if (!seen.has(n.id)) seen.add(n.id), q.push(n.id);
-    expect(seen.size).toBe(TEST_MAP.nodes.length);
+    expect(seen.size).toBe(GAME_MAP.nodes.length);
   });
 });
 
 describe('movement', () => {
   it('lets the Belarus group drive down the Chernobyl road but stops in enemy zones of control', () => {
     const s = newGame(1);
-    const group = unitsAt(s, 'mazyr', 'RU').filter((u) => u.type === 'mech');
+    const group = unitsAt(s, 'khoiniki', 'RU').filter((u) => u.type === 'mech');
     const reach = reachableNodes(s, ids(group));
     expect(reach.has('chernobyl')).toBe(true);
     expect(reach.has('ivankiv')).toBe(true);
@@ -60,7 +60,7 @@ describe('movement', () => {
 
   it('alternates actions between the sides', () => {
     let s = newGame(1);
-    const group = unitsAt(s, 'mazyr', 'RU').filter((u) => u.type === 'mech');
+    const group = unitsAt(s, 'khoiniki', 'RU').filter((u) => u.type === 'mech');
     s = applyAction(s, { type: 'move', unitIds: ids(group), to: 'chernobyl' });
     expect(s.actionsLeft.RU).toBe(6);
     expect(s.active).toBe('UA');
@@ -70,7 +70,7 @@ describe('movement', () => {
 describe('air assault', () => {
   it('can drop the 76th on Hostomel on day 1', () => {
     let s = newGame(1);
-    const vdv = unitsAt(s, 'mazyr', 'RU').find((u) => u.type === 'airborne')!;
+    const vdv = unitsAt(s, 'khoiniki', 'RU').find((u) => u.type === 'airborne')!;
     expect(airdropTargets(s, vdv.id)).toContain('hostomel');
     s = applyAction(s, { type: 'airdrop', unitId: vdv.id, to: 'hostomel' });
     expect(s.control.hostomel).toBe('RU');
@@ -83,7 +83,7 @@ describe('air assault', () => {
 describe('combat', () => {
   it('applies city, crossing and air modifiers', () => {
     let s = newGame(1);
-    const vdv = unitsAt(s, 'mazyr', 'RU').find((u) => u.type === 'airborne')!;
+    const vdv = unitsAt(s, 'khoiniki', 'RU').find((u) => u.type === 'airborne')!;
     s = applyAction(s, { type: 'airdrop', unitId: vdv.id, to: 'hostomel' });
     const p = previewCombat(s, [vdv.id], 'kyiv');
     expect(p.modifiers).toContain('Major city: defence ×2');
@@ -94,7 +94,7 @@ describe('combat', () => {
   it('never lets a long-odds attack shift defenders out of a city', () => {
     for (let seed = 1; seed <= 40; seed++) {
       let s = newGame(seed);
-      const vdv = unitsAt(s, 'mazyr', 'RU').find((u) => u.type === 'airborne')!;
+      const vdv = unitsAt(s, 'khoiniki', 'RU').find((u) => u.type === 'airborne')!;
       s = applyAction(s, { type: 'airdrop', unitId: vdv.id, to: 'hostomel' });
       s = applyAction(s, { type: 'attack', unitIds: [vdv.id], target: 'kyiv' });
       expect(s.control.kyiv).toBe('UA');
@@ -105,7 +105,7 @@ describe('combat', () => {
   it('is deterministic for a given seed', () => {
     const run = () => {
       let s = newGame(42);
-      const vdv = unitsAt(s, 'mazyr', 'RU').find((u) => u.type === 'airborne')!;
+      const vdv = unitsAt(s, 'khoiniki', 'RU').find((u) => u.type === 'airborne')!;
       s = applyAction(s, { type: 'airdrop', unitId: vdv.id, to: 'hostomel' });
       s = applyAction(s, { type: 'attack', unitIds: [vdv.id], target: 'kyiv' });
       return s.lastCombat;
@@ -133,7 +133,7 @@ describe('supply', () => {
 describe('victory', () => {
   it('Russia wins with Kyiv plus all of the Donbas', () => {
     const s = newGame(1);
-    for (const n of TEST_MAP.nodes) if (n.tags.includes('donbas') || n.id === 'kyiv') s.control[n.id] = 'RU';
+    for (const n of GAME_MAP.nodes) if (n.tags.includes('donbas') || n.id === 'kyiv') s.control[n.id] = 'RU';
     expect(checkVictory(s)?.side).toBe('RU');
   });
 
@@ -145,7 +145,7 @@ describe('victory', () => {
 
   it('Russia wins by cutting the coastline plus the Donbas', () => {
     const s = newGame(1);
-    for (const n of TEST_MAP.nodes) if (n.tags.includes('donbas') || n.tags.includes('port')) s.control[n.id] = 'RU';
+    for (const n of GAME_MAP.nodes) if (n.tags.includes('donbas') || n.tags.includes('port')) s.control[n.id] = 'RU';
     expect(checkVictory(s)?.side).toBe('RU');
   });
 });
@@ -187,7 +187,7 @@ describe('full games', () => {
       while (!s.winner) {
         s = applyAction(s, randomAction(s, rnd));
         expect(++steps).toBeLessThan(2000);
-        for (const n of TEST_MAP.nodes) {
+        for (const n of GAME_MAP.nodes) {
           expect(unitsAt(s, n.id, 'RU').length).toBeLessThanOrEqual(STACK_LIMIT);
           expect(unitsAt(s, n.id, 'UA').length).toBeLessThanOrEqual(STACK_LIMIT);
           // The two sides never share a node.

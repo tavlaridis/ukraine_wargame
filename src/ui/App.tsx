@@ -16,19 +16,30 @@ import {
 import { GRAPH } from '../engine/graph';
 import { DATES, LAST_DAY, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import type { Action, GameState, Side, Unit } from '../engine/types';
+import { deserialiseGame, serialiseGame } from '../engine/save';
+import { REINFORCEMENTS } from '../data/units';
 import { Board } from './Board';
-import { SIDE_COLOURS, TypeSymbol } from './Counter';
+import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
+import { Editor } from './Editor';
+import { downloadText, pickTextFile } from './files';
 import { Rules } from './Rules';
 
-const SAVE_KEY = 'ukraine-wargame-save-v1';
+const SAVE_KEY = 'ukraine-wargame-save-v2';
 
 function loadSaved(): GameState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    return raw ? (JSON.parse(raw) as GameState) : null;
+    return raw ? deserialiseGame(raw) : null;
   } catch {
+    // An autosave from an older map or version: start a fresh game.
     return null;
   }
+}
+
+export function App() {
+  const [mode, setMode] = useState<'game' | 'editor'>('game');
+  if (mode === 'editor') return <Editor onExit={() => setMode('game')} />;
+  return <Game openEditor={() => setMode('editor')} />;
 }
 
 const TYPE_LABEL: Record<Unit['type'], string> = {
@@ -41,7 +52,7 @@ const TYPE_LABEL: Record<Unit['type'], string> = {
   guard: 'National Guard',
 };
 
-export function App() {
+function Game({ openEditor }: { openEditor: () => void }) {
   const [state, setState] = useState<GameState>(() => loadSaved() ?? newGame());
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -51,9 +62,31 @@ export function App() {
   const [handoff, setHandoff] = useState<Side | null>(null);
   const [showRules, setShowRules] = useState(false);
 
+  const [notice, setNotice] = useState<string | null>(null);
+
   useEffect(() => {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    localStorage.setItem(SAVE_KEY, serialiseGame(state));
   }, [state]);
+
+  function saveToFile() {
+    downloadText(`fourteen-days-day${state.day}-${state.active.toLowerCase()}.json`, serialiseGame(state));
+    setNotice('Game saved to a file.');
+  }
+
+  async function loadFromFile() {
+    const text = await pickTextFile();
+    if (!text) return;
+    try {
+      const loaded = deserialiseGame(text);
+      setState(loaded);
+      setSelected([]);
+      setSelectedNode(null);
+      setHandoff(loaded.winner ? null : loaded.active);
+      setNotice(`Loaded: day ${loaded.day}, ${sideName(loaded.active)} to act.`);
+    } catch (e) {
+      setNotice((e as Error).message);
+    }
+  }
 
   // While a move-then-attack is pending, the moved units are the selection.
   const activeSelection = state.pending ? state.pending.unitIds : selected;
@@ -207,6 +240,8 @@ export function App() {
           <Objective label="Every port (cut the coast)" held={obj.ports.held} total={obj.ports.total} />
         </section>
 
+        <Upcoming day={state.day} />
+
         <section className="selection">
           {state.pending ? (
             <>
@@ -294,8 +329,19 @@ export function App() {
           </ol>
         </section>
 
+        {notice && (
+          <p className="notice" onClick={() => setNotice(null)}>
+            {notice}
+          </p>
+        )}
+
         <footer className="footer">
-          <button onClick={() => setShowRules(true)}>Rules</button>
+          <button onClick={() => setShowRules(true)}>Rules & units</button>
+          <button onClick={saveToFile}>Save to file</button>
+          <button onClick={loadFromFile}>Load file</button>
+          <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
+            Map editor
+          </button>
           {confirmNew ? (
             <>
               <span>Abandon this game?</span>
@@ -320,6 +366,22 @@ export function App() {
       )}
       {showRules && <Rules onClose={() => setShowRules(false)} />}
     </div>
+  );
+}
+
+/** Scheduled reinforcements due at the next dawn. */
+function Upcoming({ day }: { day: number }) {
+  const next = REINFORCEMENTS.filter((r) => r.day === day + 1);
+  if (next.length === 0 || day >= LAST_DAY) return null;
+  return (
+    <section className="upcoming">
+      <h3>Arriving tomorrow</h3>
+      {next.map((r) => (
+        <div key={r.unit.name} style={{ color: SIDE_COLOURS[r.side].fill }}>
+          {r.unit.short} at {GRAPH.node(r.node).name}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -385,9 +447,10 @@ function UnitRow({
   return (
     <li className={`unit-row ${selectable ? '' : 'disabled'}`} onClick={selectable ? onToggle : undefined}>
       {selectable && <input type="checkbox" checked={checked} readOnly />}
-      <svg width={30} height={22}>
-        <rect width={30} height={22} rx={3} fill={c.fill} />
-        <TypeSymbol unit={unit} x={5} y={5} w={20} h={12} stroke={c.text} />
+      <svg width={46} height={22}>
+        <rect width={46} height={22} rx={3} fill={c.fill} />
+        <BadgeIcon badge={unit.badge} x={3} y={3} s={16} />
+        <TypeSymbol unit={unit} x={22} y={5} w={20} h={12} stroke={c.text} />
       </svg>
       <div className="unit-info">
         <div className="unit-name">{unit.name}</div>

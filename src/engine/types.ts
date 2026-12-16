@@ -45,6 +45,27 @@ export type UnitType =
   | 'territorial'
   | 'guard';
 
+export type BadgeShape =
+  | 'circle'
+  | 'shield'
+  | 'diamond'
+  | 'star'
+  | 'triangle'
+  | 'square'
+  | 'hex'
+  | 'chevron'
+  | 'cross'
+  | 'wing';
+
+/** A formation's own insignia, printed on its counter. Our own designs, not official emblems. */
+export interface Badge {
+  shape: BadgeShape;
+  bg: string;
+  fg: string;
+  /** Up to three characters printed inside the badge. */
+  mark?: string;
+}
+
 export interface Unit {
   id: string;
   name: string;
@@ -52,6 +73,7 @@ export interface Unit {
   short: string;
   side: Side;
   type: UnitType;
+  badge: Badge;
   attack: number; // attack at full strength
   defence: number; // defence at full strength
   mp: number; // movement points

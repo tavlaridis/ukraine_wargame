@@ -129,7 +129,7 @@ Tone: units and places are real, so the game presents the history straight with 
 ## 6. Milestones
 
 1. **MVP: playable skeleton (hot-seat).** Vite/TS/React scaffold, engine with state + actions, ~30-node test map, 8–10 units a side, 14 days with weather, initiative and alternating actions, move + combat + simple supply + victory check. *Goal: two people can finish a game.*
-2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page.
+2. **Real map & full roster.** Full node graph of Ukraine with editor mode, complete OOB and setup, reinforcement schedule, unit insignia, save/load, rules page. *Done: 103 locations, 26 Russian and 24 Ukrainian formations at start plus 12 scheduled reinforcements and 16 Territorial Defence brigades. Bot-vs-bot Russia still wins only ~2/40, almost always because Mariupol holds; that is a milestone 5 question (see below).*
 3. **Depth.** Logistics pool, bridge demolition, fog of war, readiness, combat odds preview, turn log/replay.
 4. **Online play.** Small WebSocket server (or hosted realtime DB) relaying actions, game lobby by code, reconnect.
 5. **Polish & balance.** Playtesting, tuning so either side can win, sound, animations, tutorial. *Optional:* a simple AI opponent.
@@ -141,4 +141,6 @@ Settled with Angelo (16 Dec 2026):
 - **Players:** hot-seat, two players on one screen. Online play stays a later milestone.
 - **Clock:** 14 turns, one per day, with actions per day set by weather and initiative.
 - **Names:** real unit names.
+- **Map scale (milestone 2):** locations are placed geographically but nudged apart where the map is dense (Kyiv, the Donbas), like a board game map. Use the editor to adjust.
+- **Open for milestone 5:** Mariupol is both a Donbas objective and a port, and it is the objective Russia most often fails to take in bot games (it historically held until May). Options: weaken its garrison, drop it from the Donbas set, or give Russia a siege rule.
 - **Balance:** a Bulge-style race. Russia needs a decisive first strike before Ukraine stabilises (see section 1a). Historically Russia had not taken Kyiv or Odesa by 9 March, so the Russian opening must be strong enough to make a win possible. Playtesting in milestone 5 tunes the numbers.

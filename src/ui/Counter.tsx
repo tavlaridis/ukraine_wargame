@@ -1,7 +1,7 @@
-import type { Unit } from '../engine/types';
+import type { Badge, Unit } from '../engine/types';
 
-export const COUNTER_W = 44;
-export const COUNTER_H = 30;
+export const COUNTER_W = 46;
+export const COUNTER_H = 32;
 
 export const SIDE_COLOURS = {
   RU: { fill: '#9e3b2f', edge: '#5c1d16', text: '#fbeee6' },
@@ -83,6 +83,108 @@ export function TypeSymbol({ unit, x, y, w, h, stroke }: { unit: Unit; x: number
   );
 }
 
+function starPoints(cx: number, cy: number, r: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * 0.48 : r;
+    pts.push(`${(cx + rr * Math.cos(a)).toFixed(2)},${(cy + rr * Math.sin(a)).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
+/** A formation's insignia: a coloured shape with a short mark, drawn in an s × s box. */
+export function BadgeIcon({ badge, x, y, s }: { badge: Badge; x: number; y: number; s: number }) {
+  const cx = x + s / 2;
+  const cy = y + s / 2;
+  const sw = Math.max(0.6, s / 14);
+  const common = { fill: badge.bg, stroke: badge.fg, strokeWidth: sw };
+  let shape: React.ReactNode;
+  let textY = cy + s * 0.13;
+  switch (badge.shape) {
+    case 'circle':
+      shape = <circle cx={cx} cy={cy} r={s / 2 - sw / 2} {...common} />;
+      break;
+    case 'shield':
+      shape = (
+        <path
+          d={`M ${x + sw} ${y + sw} H ${x + s - sw} V ${y + s * 0.55} Q ${x + s - sw} ${y + s * 0.88} ${cx} ${y + s - sw} Q ${x + sw} ${y + s * 0.88} ${x + sw} ${y + s * 0.55} Z`}
+          {...common}
+        />
+      );
+      textY = cy + s * 0.05;
+      break;
+    case 'diamond':
+      shape = <polygon points={`${cx},${y} ${x + s},${cy} ${cx},${y + s} ${x},${cy}`} {...common} />;
+      break;
+    case 'star':
+      shape = <polygon points={starPoints(cx, cy + s * 0.04, s / 2)} {...common} />;
+      textY = cy + s * 0.16;
+      break;
+    case 'triangle':
+      shape = <polygon points={`${cx},${y + sw} ${x + s - sw},${y + s - sw} ${x + sw},${y + s - sw}`} {...common} />;
+      textY = cy + s * 0.27;
+      break;
+    case 'square':
+      shape = <rect x={x + sw / 2} y={y + sw / 2} width={s - sw} height={s - sw} {...common} />;
+      break;
+    case 'hex': {
+      const r = s / 2 - sw / 2;
+      const pts = Array.from({ length: 6 }, (_, i) => {
+        const a = (Math.PI / 3) * i;
+        return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
+      }).join(' ');
+      shape = <polygon points={pts} {...common} />;
+      break;
+    }
+    case 'chevron':
+      shape = (
+        <polygon
+          points={`${x},${y + s * 0.25} ${cx},${y} ${x + s},${y + s * 0.25} ${x + s},${y + s} ${cx},${y + s * 0.75} ${x},${y + s}`}
+          {...common}
+        />
+      );
+      break;
+    case 'cross': {
+      const a = s * 0.3;
+      shape = (
+        <path
+          d={`M ${x + a} ${y} H ${x + s - a} V ${y + a} H ${x + s} V ${y + s - a} H ${x + s - a} V ${y + s} H ${x + a} V ${y + s - a} H ${x} V ${y + a} H ${x + a} Z`}
+          {...common}
+        />
+      );
+      break;
+    }
+    case 'wing':
+      // A parachute canopy over a small harness: airborne and air assault formations.
+      shape = (
+        <>
+          <path d={`M ${x + sw} ${cy + s * 0.12} A ${s / 2 - sw} ${s * 0.48} 0 0 1 ${x + s - sw} ${cy + s * 0.12} Z`} {...common} />
+          <path
+            d={`M ${x + sw} ${cy + s * 0.12} L ${cx} ${y + s - sw} L ${x + s - sw} ${cy + s * 0.12}`}
+            fill="none"
+            stroke={badge.bg}
+            strokeWidth={sw * 1.4}
+          />
+        </>
+      );
+      textY = cy + s * 0.02;
+      break;
+  }
+  const mark = badge.mark ?? '';
+  const fontSize = s * (mark.length <= 1 ? 0.55 : mark.length === 2 ? 0.46 : 0.36);
+  return (
+    <g>
+      {shape}
+      {mark && (
+        <text x={cx} y={textY} fontSize={fontSize} textAnchor="middle" fill={badge.fg} fontWeight={800} fontFamily="system-ui, sans-serif">
+          {mark}
+        </text>
+      )}
+    </g>
+  );
+}
+
 export function Counter({ unit, x, y, selected, faded }: { unit: Unit; x: number; y: number; selected?: boolean; faded?: boolean }) {
   const c = SIDE_COLOURS[unit.side];
   return (
@@ -95,16 +197,17 @@ export function Counter({ unit, x, y, selected, faded }: { unit: Unit; x: number
         stroke={selected ? '#fff' : c.edge}
         strokeWidth={selected ? 2.5 : 1.2}
       />
-      <TypeSymbol unit={unit} x={4} y={4} w={16} h={11} stroke={c.text} />
-      {/* strength pips */}
+      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={3} s={14} />}
+      <TypeSymbol unit={unit} x={20} y={4} w={17} h={11} stroke={c.text} />
+      {/* strength pips, top to bottom down the right edge */}
       {Array.from({ length: unit.maxSteps }, (_, i) => (
-        <rect key={i} x={24 + i * 4.5} y={5} width={3.2} height={9} fill={i < unit.steps ? c.text : 'none'} stroke={c.text} strokeWidth={0.6} />
+        <rect key={i} x={40} y={4 + i * 4.2} width={3.4} height={3.2} fill={i < unit.steps ? c.text : 'none'} stroke={c.text} strokeWidth={0.5} />
       ))}
-      <text x={COUNTER_W / 2} y={25} fontSize={7.5} textAnchor="middle" fill={c.text} fontWeight={700}>
+      <text x={COUNTER_W / 2} y={27} fontSize={7.5} textAnchor="middle" fill={c.text} fontWeight={700}>
         {unit.short}
       </text>
       {unit.tired && (
-        <text x={COUNTER_W - 2} y={COUNTER_H - 1} fontSize={6} textAnchor="end" fill="#fff">
+        <text x={COUNTER_W - 2} y={COUNTER_H - 1.5} fontSize={6} textAnchor="end" fill="#fff">
           T
         </text>
       )}

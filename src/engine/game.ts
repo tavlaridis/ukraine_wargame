@@ -1,5 +1,5 @@
 // The rules engine: state in, action in, new state out. No UI code here.
-import { REINFORCEMENTS, SETUP, TD_STATS, TERRITORIAL_DEFENCE, makeUnit } from '../data/units';
+import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUnit } from '../data/units';
 import { GRAPH } from './graph';
 import { nextRandom, rollD6 } from './rng';
 import {
@@ -634,13 +634,15 @@ function dawn(state: GameState) {
     u.movedToday = false;
   }
 
-  // Scheduled reinforcements.
+  // Scheduled reinforcements. If the planned arrival point is lost or full,
+  // the unit enters at the nearest open depot of its side instead.
   for (const r of REINFORCEMENTS.filter((x) => x.day === state.day)) {
-    if (state.control[r.node] === r.side && unitsAt(state, r.node, r.side).length < STACK_LIMIT && !enemyAt(state, r.node, r.side)) {
-      state.units.push(makeUnit(`u${state.nextUnitNumber++}`, r));
-      log(state, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(r.node).name}.`);
+    const node = arrivalNode(state, r.side, r.node);
+    if (node) {
+      state.units.push(makeUnit(`u${state.nextUnitNumber++}`, { ...r, node }));
+      log(state, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(node).name}.`);
     } else {
-      log(state, `${r.unit.name} cannot arrive: ${GRAPH.node(r.node).name} is blocked.`);
+      log(state, `${r.unit.name} cannot arrive: every entry point is blocked.`);
     }
   }
 
@@ -652,7 +654,7 @@ function dawn(state: GameState) {
         makeUnit(`u${state.nextUnitNumber++}`, {
           side: 'UA',
           node: td.node,
-          unit: { name: td.name, short: td.short, ...TD_STATS },
+          unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS },
         }),
       );
       log(state, `Mobilisation: ${td.name} forms in ${GRAPH.node(td.node).name}.`);
@@ -662,6 +664,27 @@ function dawn(state: GameState) {
   }
 
   setDailyActions(state);
+}
+
+const canPlace = (state: GameState, node: string, side: Side) =>
+  state.control[node] === side && unitsAt(state, node, side).length < STACK_LIMIT && !enemyAt(state, node, side);
+
+/** Where a reinforcement can enter: its planned location, else the closest open depot. */
+export function arrivalNode(state: GameState, side: Side, planned: string): string | null {
+  if (canPlace(state, planned, side)) return planned;
+  const depot = side === 'RU' ? 'supply_ru' : 'supply_ua';
+  const dist = new Map<string, number>([[planned, 0]]);
+  const queue = [planned];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    if (GRAPH.has(cur, depot) && canPlace(state, cur, side)) return cur;
+    for (const nb of GRAPH.neighbours(cur)) {
+      if (dist.has(nb.id)) continue;
+      dist.set(nb.id, dist.get(cur)! + 1);
+      queue.push(nb.id);
+    }
+  }
+  return null;
 }
 
 export interface VictoryCheck {
