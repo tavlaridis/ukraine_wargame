@@ -3,6 +3,7 @@ import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUni
 import { GRAPH } from '../engine/graph';
 import {
   AIRDROP_RANGE,
+  AIRFIELD_DROP_RANGE,
   DATES,
   DEMOLITION_CHARGES,
   DEMOLITION_FIRST_DAY,
@@ -104,8 +105,8 @@ function HowToPlay() {
           Moving next to an enemy unit, or into an enemy-held city, ends movement. Max {STACK_LIMIT} units per location.
         </li>
         <li>
-          Airborne units can make one air assault per game (clear or overcast weather): up to {AIRDROP_RANGE} links away, not
-          into a city.
+          Airborne units can make one air assault per game (clear or overcast weather): up to {AIRDROP_RANGE} links away, or
+          onto an airfield (✈) up to {AIRFIELD_DROP_RANGE} links away, never into a city.
         </li>
       </ul>
       <h3>Combat</h3>
@@ -117,11 +118,13 @@ function HowToPlay() {
         <li>
           Cities ×1.5 defence, Kyiv/Kharkiv/Odesa/Dnipro ×2, river crossings ×1.5. City defenders ignore retreat results unless
           attacked at 3:1 or better (4:1 for major cities), so a city falls only when its garrison is destroyed or overwhelmed.
+          Encircled defenders get no such protection.
         </li>
         <li>Russia gets +1 column of air support in clear weather. Units that attacked are tired (half attack) until they rest a day.</li>
         <li>
-          Ukrainian units that do not move for a whole day dig in (−1 column to attack them). From day {WESTERN_AID_DAY}, Western
-          anti-tank weapons give −1 column against Russian armour and mechanised attacks.
+          Ukrainian units that do not move for a whole day dig in (−1 column to attack them); a position that takes a loss is no
+          longer dug in. From day {WESTERN_AID_DAY}, Western anti-tank weapons give −1 column against attacks that include a
+          Russian tank formation.
         </li>
       </ul>
       <h3>Supply</h3>
@@ -131,6 +134,11 @@ function HowToPlay() {
           rear or a held major city. Supply cannot pass enemy units or enemy-held cities, so bypassed cities choke the advance.
         </li>
         <li>Out-of-supply units cannot attack.</li>
+        <li>
+          <b>Encirclement.</b> Defenders cut off from their home supply (Russian depots, the Ukrainian western rear) fight at
+          half defence, cannot dig in and cannot refuse a retreat. A major city feeds its own garrison, but if Russia sits on
+          every road into it, it is under siege. Keep a road into Kyiv open.
+        </li>
       </ul>
       <h3>Russian Logistics</h3>
       <ul>

@@ -4,6 +4,7 @@ import { GRAPH } from './graph';
 import { nextRandom, rollD6 } from './rng';
 import {
   AIRDROP_RANGE,
+  AIRFIELD_DROP_RANGE,
   CRT,
   CITY_HOLD_COLUMN,
   CRT_COLUMNS,
@@ -14,6 +15,7 @@ import {
   LAST_DAY,
   DEMOLITION_CHARGES,
   DEMOLITION_FIRST_DAY,
+  ENCIRCLED_DEFENCE,
   LOGISTICS_DAILY,
   LOGISTICS_FAR_RANGE,
   LOGISTICS_FREE_RANGE,
@@ -245,15 +247,19 @@ function supplyPassable(state: GameState, node: string, side: Side): boolean {
   return true;
 }
 
-/** All nodes in supply for a side (BFS from its sources). */
-export function suppliedNodes(state: GameState, side: Side): Set<string> {
+/**
+ * All nodes in supply for a side (BFS from its sources). Ukrainian-held major
+ * cities are supply sources too, unless `homeOnly` asks for the nodes that can
+ * still reach the western rear (used for encirclement).
+ */
+export function suppliedNodes(state: GameState, side: Side, homeOnly = false): Set<string> {
   const dist = new Map<string, number>();
   const queue: string[] = [];
   for (const n of GRAPH.nodes.values()) {
     const isSource =
       side === 'RU'
         ? n.tags.includes('supply_ru')
-        : n.tags.includes('supply_ua') || (n.tags.includes('major_city') && state.control[n.id] === 'UA');
+        : n.tags.includes('supply_ua') || (!homeOnly && n.tags.includes('major_city') && state.control[n.id] === 'UA');
     if (isSource && supplyPassable(state, n.id, side)) {
       dist.set(n.id, 0);
       queue.push(n.id);
@@ -351,7 +357,7 @@ export function airdropTargets(state: GameState, unitId: string): string[] {
   while (queue.length) {
     const cur = queue.shift()!;
     const d = dist.get(cur)!;
-    if (d >= AIRDROP_RANGE) continue;
+    if (d >= AIRFIELD_DROP_RANGE) continue;
     for (const nb of GRAPH.neighbours(cur)) {
       if (!dist.has(nb.id)) {
         dist.set(nb.id, d + 1);
@@ -362,6 +368,8 @@ export function airdropTargets(state: GameState, unitId: string): string[] {
   return [...dist.keys()].filter(
     (id) =>
       id !== u.node &&
+      // Further away only onto an airfield, where the transports can land.
+      (dist.get(id)! <= AIRDROP_RANGE || GRAPH.has(id, 'airfield')) &&
       !GRAPH.has(id, 'foreign') &&
       !enemyAt(state, id, u.side) &&
       !GRAPH.isCity(id) &&
@@ -394,6 +402,12 @@ export function previewCombat(state: GameState, unitIds: string[], target: strin
   if (attackers.some((a) => a.tired)) modifiers.push('Tired attackers: half attack');
 
   let defence = defenders.reduce((s, d) => s + strength(d.defence, d), 0);
+  // Encircled defenders run short of ammunition and food. A major city feeds
+  // its own garrison, but cut off from the western rear it is under siege.
+  if (defenders.length && isEncircled(state, target, other(side))) {
+    defence *= ENCIRCLED_DEFENCE;
+    modifiers.push('Encircled defenders: half defence');
+  }
   if (GRAPH.has(target, 'major_city')) {
     defence *= 2;
     modifiers.push('Major city: defence ×2');
@@ -420,7 +434,7 @@ export function previewCombat(state: GameState, unitIds: string[], target: strin
   if (
     side === 'RU' &&
     state.day >= WESTERN_AID_DAY &&
-    attackers.some((a) => HEAVY.includes(a.type))
+    attackers.some((a) => a.type === 'armour')
   ) {
     column--;
     modifiers.push('Western anti-tank weapons: −1 column');
@@ -439,6 +453,18 @@ export function previewCombat(state: GameState, unitIds: string[], target: strin
     modifiers,
     logisticsCost: logisticsCost(side, target),
   };
+}
+
+/** Is this location cut off from the side's home supply (Russian depots, the Ukrainian western rear)? */
+export const isEncircled = (state: GameState, node: string, side: Side) => !suppliedNodes(state, side, true).has(node);
+
+/**
+ * Defenders in a city ignore retreat results below this column. Encircled
+ * defenders get no such protection: they are already short of everything.
+ */
+export function holdColumn(state: GameState, target: string, defender: Side): number {
+  if (isEncircled(state, target, defender)) return 0;
+  return GRAPH.has(target, 'major_city') ? MAJOR_CITY_HOLD_COLUMN : GRAPH.isCity(target) ? CITY_HOLD_COLUMN : 0;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -655,8 +681,7 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
   const [aLoss, dLoss, crtRetreat] = CRT[preview.column][roll - 1];
   const defenders = unitsAt(state, target, other(side));
   // Cities are hard to prise open: their defenders stand unless the odds are overwhelming.
-  const holdColumn = GRAPH.has(target, 'major_city') ? MAJOR_CITY_HOLD_COLUMN : GRAPH.isCity(target) ? CITY_HOLD_COLUMN : 0;
-  const retreat = crtRetreat && preview.column >= holdColumn;
+  const retreat = crtRetreat && preview.column >= holdColumn(state, target, other(side));
   if (crtRetreat && !retreat) log(state, `The defenders of ${GRAPH.node(target).name} hold their ground in the city.`);
 
   for (const a of attackers) {
@@ -667,6 +692,8 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
 
   inflictLosses(state, attackers, aLoss);
   inflictLosses(state, defenders, dLoss);
+  // A position that has been broken into is no longer dug in.
+  if (dLoss > 0) for (const d of defenders) d.dugIn = false;
 
   let retreated = false;
   const survivors = unitsAt(state, target, other(side));
@@ -750,10 +777,12 @@ function dusk(state: GameState) {
     }
   }
 
-  // Rest and digging in.
+  // Rest and digging in. Encircled units cannot dig in.
+  const uaSupplied = suppliedNodes(state, 'UA', true);
   for (const u of state.units) {
     if (!u.acted) u.tired = false;
-    if (u.side === 'UA' && !u.movedToday) u.dugIn = true;
+    if (u.side === 'UA' && !u.movedToday && uaSupplied.has(u.node)) u.dugIn = true;
+    if (u.side === 'UA' && !uaSupplied.has(u.node)) u.dugIn = false;
   }
 
   // Initiative shifts with the day's results.

@@ -32,12 +32,12 @@ const B = (shape: BadgeShape, bg: string, fg: string, mark?: string): Badge => (
 // Standard profiles: [type, attack, defence, mp, steps].
 type Profile = [UnitType, number, number, number, number];
 const P = {
-  ruTankDiv: ['armour', 8, 5, 6, 4],
-  ruArmy: ['mech', 6, 5, 6, 4],
-  ruMotorArmy: ['motor', 5, 4, 6, 3],
-  ruDiv: ['mech', 5, 5, 6, 3],
+  ruTankDiv: ['armour', 9, 5, 6, 4],
+  ruArmy: ['mech', 7, 5, 6, 4],
+  ruMotorArmy: ['motor', 6, 4, 6, 3],
+  ruDiv: ['mech', 6, 5, 6, 3],
   ruVdv: ['airborne', 5, 4, 4, 3],
-  ruCorps: ['mech', 5, 5, 6, 3],
+  ruCorps: ['mech', 6, 5, 6, 3],
   ruProxy: ['motor', 4, 4, 4, 3],
   ruProxyBde: ['motor', 3, 3, 4, 2],
   ruMotorBde: ['motor', 4, 4, 5, 3],

@@ -1,119 +1,454 @@
-// A simple greedy player. Used for balance checks in tests today; a starting
-// point for the optional AI opponent in milestone 5.
+// The computer opponent. It plays either side with the same rules a human
+// has, scoring every legal action it can see and taking the best one.
+//
+// Russia: build a value map of what it still needs (Kyiv, every Donbas
+// objective, the ports), drive concentrated stacks toward it, take attacks
+// whose expected result is worth the Logistics and the initiative risk, and
+// keep a garrison on objectives it has taken.
+//
+// Ukraine: work out how much Russian strength threatens each city it holds,
+// keep enough defenders in the cities that matter (Kyiv above all, and always
+// at least one Donbas objective), feed reinforcements toward the worst gaps,
+// counterattack only to retake objectives or at good odds, and otherwise stay
+// put so its units dig in.
+//
+// The bot reads the true game state, so under fog of war it knows which
+// units sit in the stacks it can see. Positions are never hidden in this game,
+// so this only spares it guessing unit strengths.
 import { GRAPH } from './graph';
 import {
+  airdropTargets,
   attackTargets,
   demolishTargets,
-  links,
-  logisticsCost,
+  holdColumn,
+  isEncircled,
+  other,
   previewCombat,
   reachableNodes,
   repairTargets,
   suppliedNodes,
   unitsAt,
 } from './game';
-import { HEAVY } from './rules';
+import { CRT } from './rules';
 import type { Action, GameState, Side, Unit } from './types';
 
-function distancesFrom(state: GameState, targets: string[], side: Side, heavy: boolean): Map<string, number> {
-  const dist = new Map<string, number>();
-  const q = [...targets];
-  for (const t of targets) dist.set(t, 0);
-  while (q.length) {
-    const cur = q.shift()!;
-    for (const nb of heavy ? links(state, cur) : GRAPH.neighbours(cur)) {
-      if (dist.has(nb.id)) continue;
-      if (side === 'UA' && GRAPH.has(nb.id, 'foreign')) continue;
-      dist.set(nb.id, dist.get(cur)! + 1);
-      q.push(nb.id);
+// ---------------------------------------------------------------------------
+// Static map facts
+
+/** Roads between every pair of locations, ignoring who holds them. */
+const DIST: Map<string, Map<string, number>> = (() => {
+  const all = new Map<string, Map<string, number>>();
+  for (const start of GRAPH.nodes.keys()) {
+    const d = new Map<string, number>([[start, 0]]);
+    const q = [start];
+    while (q.length) {
+      const cur = q.shift()!;
+      for (const nb of GRAPH.neighbours(cur)) {
+        if (d.has(nb.id)) continue;
+        d.set(nb.id, d.get(cur)! + 1);
+        q.push(nb.id);
+      }
     }
+    all.set(start, d);
   }
-  return dist;
+  return all;
+})();
+
+const dist = (a: string, b: string) => DIST.get(a)?.get(b) ?? 99;
+const ALL_NODES = [...GRAPH.nodes.keys()];
+const tagged = (tag: Parameters<typeof GRAPH.has>[1]) => ALL_NODES.filter((id) => GRAPH.has(id, tag));
+const DONBAS = tagged('donbas');
+const PORTS = tagged('port');
+const KYIV = tagged('kyiv');
+const LIFELINES = new Set(KYIV.flatMap((k) => GRAPH.neighbours(k).map((n) => n.id)));
+
+const strength = (base: number, u: Unit) => (base * u.steps) / u.maxSteps;
+const attackOf = (u: Unit) => strength(u.attack, u) * (u.tired ? 0.5 : 1);
+const terrain = (id: string) => (GRAPH.has(id, 'major_city') ? 2 : GRAPH.isCity(id) ? 1.5 : 1);
+
+// ---------------------------------------------------------------------------
+// Combat estimates
+
+interface Estimate {
+  column: number;
+  /** Chance the target location ends up empty of defenders. */
+  pTake: number;
+  /** Chance the attack neither takes the location nor forces a retreat (costs Russia initiative). */
+  pFail: number;
+  defLoss: number;
+  attLoss: number;
+  cost: number;
 }
 
-function objectivesFor(state: GameState, side: Side): string[] {
-  const all = [...GRAPH.nodes.values()];
-  if (side === 'RU') {
-    return all
-      .filter((n) => n.tags.some((t) => t === 'kyiv' || t === 'donbas' || t === 'port'))
-      .filter((n) => state.control[n.id] !== 'RU')
-      .map((n) => n.id);
+/** Expected result of an attack, read off the combat results table. `from` lets the bot price a move-then-attack. */
+export function estimate(state: GameState, ids: string[], target: string, from?: string): Estimate {
+  let s = state;
+  if (from) {
+    const moving = new Set(ids);
+    s = { ...state, units: state.units.map((u) => (moving.has(u.id) ? { ...u, node: from } : u)) };
   }
-  // Ukraine: cities next to the enemy that need defenders.
-  return all
-    .filter((n) => state.control[n.id] === 'UA' && GRAPH.isCity(n.id))
-    .filter((n) => GRAPH.neighbours(n.id).some((nb) => unitsAt(state, nb.id, 'RU').length > 0))
-    .map((n) => n.id);
+  const side = s.units.find((u) => u.id === ids[0])!.side;
+  const p = previewCombat(s, ids, target);
+  const defSteps = unitsAt(s, target, other(side)).reduce((n, u) => n + u.steps, 0);
+  const hold = holdColumn(s, target, other(side));
+  let pTake = 0;
+  let pFail = 0;
+  let defLoss = 0;
+  let attLoss = 0;
+  for (const [al, dl, r] of CRT[p.column]) {
+    const retreat = r === 1 && p.column >= hold;
+    if (dl >= defSteps || retreat) pTake += 1 / 6;
+    else if (!retreat) pFail += 1 / 6;
+    defLoss += Math.min(dl, defSteps) / 6;
+    attLoss += al / 6;
+  }
+  return { column: p.column, pTake, pFail, defLoss, attLoss, cost: p.logisticsCost };
 }
 
-/** Lets balance runs compare games with and without Ukrainian bridge demolition. */
-export let BOT_DEMOLISH = true;
-export const setBotDemolish = (on: boolean) => {
-  BOT_DEMOLISH = on;
-};
+// ---------------------------------------------------------------------------
+// Candidate actions
 
-export function botAction(state: GameState): Action {
-  const side = state.active;
-  const minColumn = side === 'RU' ? 3 : 4; // 1.5:1 for Russia, 2:1 for Ukraine
+interface Candidate {
+  score: number;
+  action: Action;
+}
 
-  if (state.pending) {
-    let best: { target: string; col: number } | null = null;
-    for (const t of attackTargets(state, state.pending.unitIds)) {
-      if (logisticsCost(side, t) > state.logistics) continue;
-      const col = previewCombat(state, state.pending.unitIds, t).column;
-      if (!best || col > best.col) best = { target: t, col };
-    }
-    if (best && best.col >= minColumn) return { type: 'attack', unitIds: state.pending.unitIds, target: best.target };
-    return { type: 'endActivation' };
-  }
+function best(cands: Candidate[]): Candidate | null {
+  let top: Candidate | null = null;
+  for (const c of cands) if (!top || c.score > top.score) top = c;
+  return top;
+}
 
-  const supplied = suppliedNodes(state, side);
+/** The sets of units the bot considers moving together from one location: the whole stack and each unit alone. */
+function subsets(stack: Unit[]): string[][] {
+  const ids = stack.map((u) => u.id);
+  if (ids.length === 1) return [ids];
+  return [ids, ...ids.map((id) => [id])];
+}
+
+function myStacks(state: GameState, side: Side): Map<string, Unit[]> {
   const stacks = new Map<string, Unit[]>();
   for (const u of state.units) {
     if (u.side !== side || u.acted) continue;
     stacks.set(u.node, [...(stacks.get(u.node) ?? []), u]);
   }
-  const goals = objectivesFor(state, side);
-  const distHeavy = distancesFrom(state, goals, side, true);
-  const distLight = state.blownBridges.length ? distancesFrom(state, goals, side, false) : distHeavy;
+  return stacks;
+}
 
-  let best: { score: number; action: Action } | null = null;
-  const consider = (score: number, action: Action) => {
-    if (!best || score > best.score) best = { score, action };
-  };
+// ---------------------------------------------------------------------------
+// Russia
 
-  for (const [node, stack] of stacks) {
-    const ids = stack.map((u) => u.id);
-    const goalDist = stack.some((u) => HEAVY.includes(u.type)) ? distHeavy : distLight;
-    if (supplied.has(node)) {
-      for (const t of attackTargets(state, ids)) {
-        if (logisticsCost(side, t) > state.logistics) continue;
-        const col = previewCombat(state, ids, t).column;
-        if (col >= minColumn) consider(col * 10 + (GRAPH.isCity(t) ? 5 : 0), { type: 'attack', unitIds: ids, target: t });
-      }
-    }
-    // Ukraine blows bridges in the face of the enemy; Russia bridges them again.
-    if (side === 'UA' && BOT_DEMOLISH) {
-      for (const to of demolishTargets(state, ids[0])) {
-        const threatened = unitsAt(state, to, 'RU').length > 0 || GRAPH.neighbours(to).some((n) => unitsAt(state, n.id, 'RU').length > 0);
-        if (threatened) consider(25, { type: 'demolish', unitId: ids[0], to });
-      }
-    }
-    if (side === 'RU') {
-      for (const u of stack) {
-        const to = repairTargets(state, u.id)[0];
-        if (to) consider(22, { type: 'repair', unitId: u.id, to });
-      }
-    }
-    // Ukrainian units already holding a threatened city stay and dig in.
-    if (side === 'UA' && GRAPH.isCity(node) && goalDist.get(node) === 0) continue;
-    const here = goalDist.get(node) ?? 99;
-    for (const [dest] of reachableNodes(state, ids)) {
-      const d = goalDist.get(dest) ?? 99;
-      if (d >= here) continue;
-      if (side === 'RU' && !supplied.has(dest) && d !== 0) continue;
-      consider((here - d) * 4 + (d === 0 ? 6 : 0), { type: 'move', unitIds: ids, to: dest });
+
+/** What a location is worth to Russia if it does not hold it yet. */
+function ruValue(state: GameState, id: string): number {
+  if (state.control[id] === 'RU') return 0;
+  const uaDonbas = DONBAS.filter((d) => state.control[d] !== 'RU').length;
+  if (GRAPH.has(id, 'kyiv')) return 60;
+  // The last Donbas objectives decide the game: Russia needs every one.
+  if (GRAPH.has(id, 'donbas')) return 30 + 30 / Math.max(1, uaDonbas);
+  if (GRAPH.has(id, 'port')) return id === 'odesa' ? 14 : 8;
+  if (GRAPH.has(id, 'major_city')) return 6;
+  if (GRAPH.isCity(id)) return 2;
+  return 0.5;
+}
+
+/** How much Russia wants to keep a location it holds (objectives it has taken). */
+function ruHoldValue(id: string): number {
+  if (GRAPH.has(id, 'kyiv')) return 60;
+  if (GRAPH.has(id, 'donbas')) return 35;
+  if (GRAPH.has(id, 'port')) return 10;
+  if (GRAPH.isCity(id)) return 3;
+  return 0;
+}
+
+/**
+ * Locations around a strongly held objective that Russia wants to sit on, to
+ * cut it off from the western rear and put it under siege.
+ */
+function ruRing(state: GameState): Map<string, number> {
+  const ring = new Map<string, number>();
+  for (const k of [...KYIV, ...DONBAS, 'odesa']) {
+    if (state.control[k] === 'RU' || unitsAt(state, k, 'UA').length === 0) continue;
+    const v = ruValue(state, k) * 0.5;
+    for (const nb of GRAPH.neighbours(k)) {
+      if (GRAPH.has(nb.id, 'foreign')) continue;
+      ring.set(nb.id, Math.max(ring.get(nb.id) ?? 0, v));
     }
   }
-  return best ? (best as { action: Action }).action : { type: 'pass' };
+  return ring;
+}
+
+/** Attraction of each location for Russian stacks: the best nearby prize, fading with distance. */
+function ruPotential(state: GameState, ring: Map<string, number>): Map<string, number> {
+  const goals = ALL_NODES.map((id) => ({ id, v: ruValue(state, id) })).filter((g) => g.v >= 5);
+  for (const [id, v] of ring) if (unitsAt(state, id, 'RU').length === 0) goals.push({ id, v });
+  const pot = new Map<string, number>();
+  for (const id of ALL_NODES) {
+    let p = 0;
+    for (const g of goals) p = Math.max(p, g.v * 0.72 ** dist(id, g.id));
+    pot.set(id, p);
+  }
+  return pot;
+}
+
+/** Russia's clock: from the second week, losses matter less than taking what it still needs. */
+const urgency = (state: GameState) => Math.max(0, Math.min(1, (state.day - 6) / 6));
+
+function ruAttackScore(state: GameState, ids: string[], target: string, ring: Map<string, number>, from?: string): number {
+  const e = estimate(state, ids, target, from);
+  const u = urgency(state);
+  if (e.cost > state.logistics || e.column < (u > 0.5 ? 1 : 2)) return -99;
+  // Taking a ring position around a fortress city is worth nearly as much as the city.
+  const stake = Math.max(ruValue(state, target), ring.get(target) ?? 0);
+  return (
+    e.pTake * (stake + 3) +
+    // Wearing down the garrison of something Russia needs is progress even when the attack fails.
+    e.defLoss * (2.5 + stake / 10 + u * 2) -
+    e.attLoss * (3.5 - u * 1.5) -
+    e.pFail * 1.2 * (1 - u) -
+    e.cost * (state.logistics - e.cost < 2 ? 3 : 1.5) * (1 - u * 0.5)
+  );
+}
+
+function botRussia(state: GameState): Action {
+  if (state.pending) {
+    const scored = attackTargets(state, state.pending.unitIds).map((t) => ({
+      score: ruAttackScore(state, state.pending!.unitIds, t, ruRing(state)),
+      action: { type: 'attack', unitIds: state.pending!.unitIds, target: t } as Action,
+    }));
+    const top = best(scored);
+    return top && top.score > 0.5 ? top.action : { type: 'endActivation' };
+  }
+
+  const supplied = suppliedNodes(state, 'RU');
+  const ring = ruRing(state);
+  const pot = ruPotential(state, ring);
+  const cands: Candidate[] = [];
+  const friends0 = (id: string) => unitsAt(state, id, 'RU').length;
+  const uaNear = (id: string) => GRAPH.neighbours(id).some((n) => unitsAt(state, n.id, 'UA').length > 0);
+
+  for (const [node, stack] of myStacks(state, 'RU')) {
+    // Leaving an objective Russia holds, next to Ukrainian troops, hands it back.
+    const holdCost = (leaving: number) =>
+      leaving === unitsAt(state, node, 'RU').length && uaNear(node)
+        ? Math.max(ruHoldValue(node) * 0.8, (ring.get(node) ?? 0) * 0.9)
+        : 0;
+
+    for (const ids of subsets(stack)) {
+      const units = ids.map((id) => stack.find((u) => u.id === id)!);
+      const power = units.reduce((s, u) => s + attackOf(u), 0);
+      const weight = Math.min(1.5, power / 10);
+
+      if (supplied.has(node)) {
+        for (const t of attackTargets(state, ids)) {
+          const sc = ruAttackScore(state, ids, t, ring);
+          // Attackers that take the position move in, leaving their own behind.
+          if (sc > -99) cands.push({ score: sc - estimate(state, ids, t).pTake * holdCost(ids.length) * 0.5, action: { type: 'attack', unitIds: ids, target: t } });
+        }
+      }
+
+      for (const [dest, path] of reachableNodes(state, ids)) {
+        if (!supplied.has(dest)) continue;
+        let score = (pot.get(dest)! - pot.get(node)!) * weight;
+        for (const n of path.slice(1)) score += ruValue(state, n) * 0.6;
+        score -= holdCost(ids.length);
+        // Close the ring around a city Russia cannot storm.
+        if (ring.has(dest) && friends0(dest) === 0) score += ring.get(dest)! * 0.8;
+        // Join friends to build a stack that can break a line.
+        const friends = unitsAt(state, dest, 'RU').length;
+        if (friends > 0 && uaNear(dest)) score += 1;
+        // Garrison an exposed objective.
+        if (ruHoldValue(dest) > 0 && state.control[dest] === 'RU' && friends === 0 && uaNear(dest)) score += ruHoldValue(dest) * 0.3;
+        // Move and attack in one action.
+        if (uaNear(dest)) {
+          let follow = 0;
+          for (const nb of GRAPH.neighbours(dest)) {
+            if (unitsAt(state, nb.id, 'UA').length) follow = Math.max(follow, ruAttackScore(state, ids, nb.id, ring, dest));
+          }
+          score += Math.max(0, follow);
+        }
+        cands.push({ score, action: { type: 'move', unitIds: ids, to: dest } });
+      }
+
+      // Airborne units: one air assault each, toward the prizes.
+      if (ids.length === 1 && units[0].type === 'airborne') {
+        for (const dest of airdropTargets(state, ids[0])) {
+          if (!supplied.has(dest)) continue;
+          let score = (pot.get(dest)! - pot.get(node)!) * weight * 1.2 + ruValue(state, dest) * 0.6 - holdCost(1);
+          if (ring.has(dest) && friends0(dest) === 0) score += ring.get(dest)! * 0.8;
+          if (uaNear(dest)) {
+            let follow = 0;
+            for (const nb of GRAPH.neighbours(dest)) {
+              if (unitsAt(state, nb.id, 'UA').length) follow = Math.max(follow, ruAttackScore(state, ids, nb.id, ring, dest));
+            }
+            score += Math.max(0, follow) - 1;
+          }
+          cands.push({ score, action: { type: 'airdrop', unitId: ids[0], to: dest } });
+        }
+      }
+    }
+
+    // Engineers span blown bridges on the way to the prizes.
+    for (const u of stack) {
+      for (const to of repairTargets(state, u.id)) {
+        if (pot.get(to)! > pot.get(node)!) cands.push({ score: 3, action: { type: 'repair', unitId: u.id, to } });
+      }
+    }
+  }
+
+  const top = best(cands);
+  return top && top.score > 0.5 ? top.action : { type: 'pass' };
+}
+
+// ---------------------------------------------------------------------------
+// Ukraine
+
+/** How much Ukraine cares about holding a location. */
+function uaValue(state: GameState, id: string): number {
+  let v = 1;
+  if (GRAPH.has(id, 'kyiv')) v = 100;
+  else if (GRAPH.has(id, 'donbas')) {
+    // Russia needs every Donbas objective, so the last ones Ukraine holds matter most.
+    const held = DONBAS.filter((d) => state.control[d] === 'UA').length;
+    v = 15 + 60 / Math.max(1, held);
+  } else if (GRAPH.has(id, 'port')) {
+    const held = PORTS.filter((d) => state.control[d] === 'UA').length;
+    v = (id === 'odesa' ? 25 : 8) + 30 / Math.max(1, held);
+  } else if (GRAPH.has(id, 'major_city')) v = 20;
+  else if (GRAPH.isCity(id)) v = 6;
+  if (GRAPH.has(id, 'supply_ua')) v = Math.max(v, 8);
+  // The roads into Kyiv keep it supplied: if Russia sits on all of them, it is under siege.
+  if (LIFELINES.has(id)) v = Math.max(v, 40);
+  return v;
+}
+
+/** Russian strength that could hit each location within about two days. */
+function ruThreat(state: GameState): Map<string, number> {
+  const threat = new Map<string, number>();
+  const ru = state.units.filter((u) => u.side === 'RU');
+  for (const id of ALL_NODES) {
+    let t = 0;
+    for (const u of ru) {
+      const d = dist(u.node, id);
+      if (d === 0) continue;
+      t += attackOf(u) * (d === 1 ? 1 : d === 2 ? 0.55 : d === 3 ? 0.25 : 0);
+    }
+    threat.set(id, t);
+  }
+  return threat;
+}
+
+const uaDefence = (units: Unit[], node: string) =>
+  units.reduce((s, u) => s + strength(u.defence, u) * (u.dugIn ? 1.3 : 1), 0) * terrain(node);
+
+function botUkraine(state: GameState): Action {
+  if (state.pending) {
+    const scored = attackTargets(state, state.pending.unitIds).map((t) => ({
+      score: uaAttackScore(state, state.pending!.unitIds, t, state.pending!.node, 0),
+      action: { type: 'attack', unitIds: state.pending!.unitIds, target: t } as Action,
+    }));
+    const top = best(scored);
+    return top && top.score > 1 ? top.action : { type: 'endActivation' };
+  }
+
+  const threat = ruThreat(state);
+  const value = new Map(ALL_NODES.map((id) => [id, uaValue(state, id)]));
+  const garrison = new Map<string, Unit[]>();
+  for (const u of state.units) if (u.side === 'UA') garrison.set(u.node, [...(garrison.get(u.node) ?? []), u]);
+
+  // Shortfall of defence against threat, for the locations Ukraine holds.
+  const deficit = (id: string, units: Unit[]) => {
+    if (state.control[id] !== 'UA' || value.get(id)! < 5) return 0;
+    const t = threat.get(id)!;
+    if (t <= 0) return 0;
+    // Kyiv keeps a standing garrison even before the Russians arrive.
+    const want = Math.max(t * 1.1, GRAPH.has(id, 'kyiv') ? 14 : 0);
+    return Math.max(0, want - uaDefence(units, id));
+  };
+  const need = new Map(ALL_NODES.map((id) => [id, deficit(id, garrison.get(id) ?? [])]));
+  // Pull toward the worst shortfalls, fading with distance.
+  const pull = new Map<string, number>();
+  const needy = ALL_NODES.filter((id) => need.get(id)! > 0);
+  for (const id of ALL_NODES) {
+    let p = 0;
+    for (const n of needy) p = Math.max(p, (value.get(n)! * Math.min(need.get(n)!, 12)) / 12 * 0.7 ** dist(id, n));
+    pull.set(id, p);
+  }
+
+  const supplied = suppliedNodes(state, 'UA');
+  const cands: Candidate[] = [];
+
+  for (const [node, stack] of myStacks(state, 'UA')) {
+    const here = garrison.get(node) ?? [];
+    const needHere = need.get(node)!;
+    const leaveCost = (ids: string[]) => {
+      const rest = here.filter((u) => !ids.includes(u.id));
+      const after = deficit(node, rest);
+      let c = ((after - needHere) * value.get(node)!) / 10;
+      // Walking out of a threatened city throws away dug-in defenders.
+      if (rest.length === 0 && threat.get(node)! > 0 && value.get(node)! >= 5) c += value.get(node)! * 0.2;
+      // Kyiv's garrison never walks out while Russians are within reach.
+      if (GRAPH.has(node, 'kyiv') && threat.get(node)! > 0) c += 40 * ids.length;
+      return c;
+    };
+
+    for (const ids of subsets(stack)) {
+      const units = ids.map((id) => stack.find((u) => u.id === id)!);
+      if (supplied.has(node)) {
+        for (const t of attackTargets(state, ids)) {
+          const sc = uaAttackScore(state, ids, t, node, leaveCost(ids));
+          if (sc > -99) cands.push({ score: sc, action: { type: 'attack', unitIds: ids, target: t } });
+        }
+      }
+
+      const leave = leaveCost(ids);
+      for (const [dest, path] of reachableNodes(state, ids)) {
+        const destUnits = [...(garrison.get(dest) ?? []), ...units];
+        const before = need.get(dest)!;
+        const after = deficit(dest, destUnits);
+        let score = ((before - after) * value.get(dest)!) / 10;
+        score += (pull.get(dest)! - pull.get(node)!) * 0.5;
+        // Retake ground on the way, above all objectives.
+        for (const n of path.slice(1)) if (state.control[n] === 'RU') score += uaValue(state, n) * 0.5;
+        // An open field next to the Russians is a bad place to stand.
+        if (!GRAPH.isCity(dest) && threat.get(dest)! > uaDefence(destUnits, dest) * 1.5) score -= 3;
+        score -= leave;
+        cands.push({ score, action: { type: 'move', unitIds: ids, to: dest } });
+      }
+    }
+
+    // Blow the bridges in front of the Russians, above all on the roads to Kyiv.
+    for (const u of stack) {
+      for (const to of demolishTargets(state, u.id)) {
+        const ruClose = unitsAt(state, to, 'RU').length > 0 || GRAPH.neighbours(to).some((n) => unitsAt(state, n.id, 'RU').length > 0);
+        if (!ruClose) continue;
+        const guards = Math.max(value.get(node)!, ...KYIV.map((k) => (dist(node, k) <= 1 ? 60 : 0)));
+        cands.push({ score: 4 + guards / 10, action: { type: 'demolish', unitId: u.id, to } });
+      }
+    }
+  }
+
+  const top = best(cands);
+  return top && top.score > 1 ? top.action : { type: 'pass' };
+}
+
+function uaAttackScore(state: GameState, ids: string[], target: string, node: string, leaveCost: number): number {
+  const e = estimate(state, ids, target);
+  if (e.column < 3) return -99;
+  // Retaking an objective is worth far more than killing steps.
+  let stake = state.control[target] === 'RU' ? uaValue(state, target) * (GRAPH.has(target, 'donbas') || GRAPH.has(target, 'kyiv') ? 1 : 0.5) : 2;
+  // Breaking a siege ring around Kyiv.
+  if (LIFELINES.has(target)) {
+    const blocked = [...LIFELINES].filter((l) => unitsAt(state, l, 'RU').length > 0).length;
+    if (KYIV.some((k) => isEncircled(state, k, 'UA'))) stake = Math.max(stake, 40);
+    else if (blocked >= LIFELINES.size - 1) stake = Math.max(stake, 25);
+  }
+  const holdOn = node && unitsAt(state, node, 'UA').some((u) => u.dugIn) ? 1.5 : 0;
+  return e.pTake * (stake - leaveCost) + e.defLoss * 3.5 - e.attLoss * 4 - holdOn - 1;
+}
+
+// ---------------------------------------------------------------------------
+
+export function botAction(state: GameState): Action {
+  return state.active === 'RU' ? botRussia(state) : botUkraine(state);
 }
