@@ -113,6 +113,28 @@ describe('combat', () => {
     };
     expect(run()).toEqual(run());
   });
+
+  it('records the battle roll by roll for the battle screen', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      let s = newGame(seed);
+      const ids = unitsAt(s, 'donetsk', 'RU').map((u) => u.id);
+      const before = s.units.filter((u) => u.node === 'volnovakha' || ids.includes(u.id)).map((u) => ({ ...u }));
+      s = applyAction(s, { type: 'attack', unitIds: ids, target: 'volnovakha' });
+      const c = s.lastCombat!;
+      expect(c.kind).toBe('attack');
+      expect(c.steps![0]).toMatchObject({ kind: 'roll', value: c.roll });
+      expect(c.attackers!.map((u) => u.id)).toEqual(ids);
+      expect(c.columnResults).toHaveLength(6);
+      // Every step lost appears as one 'loss' line, and the last one per unit matches the outcome.
+      const losses = c.steps!.filter((x) => x.kind === 'loss');
+      for (const u of before) {
+        const mine = losses.filter((x) => x.kind === 'loss' && x.unitId === u.id);
+        const after = s.units.find((x) => x.id === u.id)?.steps ?? 0;
+        expect(mine.length).toBe(u.steps - after);
+      }
+      expect(c.steps!.filter((x) => x.kind === 'retreat').length > 0).toBe(c.retreated);
+    }
+  });
 });
 
 describe('supply', () => {
