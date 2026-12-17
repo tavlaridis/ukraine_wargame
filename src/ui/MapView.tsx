@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { COUNTRY_LABELS, GEOGRAPHY, OCCUPIED_DONBAS, RIVER_LABELS, SEA_LABELS } from '../data/geography';
 import { MAP_HEIGHT, MAP_WIDTH, project } from '../data/projection';
 import type { GameMap, MapNode, Side } from '../engine/types';
@@ -69,8 +69,14 @@ export interface MapViewProps {
   onBackgroundClick?: (x: number, y: number) => void;
   /** When set, dragging a node moves it instead of panning. */
   onNodeMove?: (id: string, x: number, y: number) => void;
-  /** Drawn above the locations (highlights, counters), below the click targets. */
+  /** Drawn above the locations (counters), below the click targets. */
   children?: ReactNode;
+  /**
+   * Animated marks drawn between the locations and the counters (target
+   * highlights). They get a layer of their own, so animating them repaints
+   * only a few circles, not the counters or the map.
+   */
+  underlay?: ReactNode;
   hideLabels?: boolean;
   /** Blown bridges, as "a|b" keys with the ids in sorted order. */
   blownBridges?: string[];
@@ -133,11 +139,42 @@ function ObjectiveIcons({ node }: { node: MapNode }) {
 export function MapView(props: MapViewProps) {
   const { map, control, selectedNode, selectedEdge, children, hideLabels } = props;
   const svgRef = useRef<SVGSVGElement>(null);
-  const [view, setView] = useState<View>(FULL);
-  const viewRef = useRef(view);
-  viewRef.current = view;
+  // `view` is what the SVG is drawn at. During a pan or zoom gesture the board
+  // is moved with a cheap CSS transform instead (no re-layout or re-raster of
+  // the whole map each frame), and the view is committed when the gesture ends.
+  const [view, setViewState] = useState<View>(FULL);
+  const committedRef = useRef(view);
+  committedRef.current = view;
+  /** The view on screen right now: the committed view, or where a gesture has taken it. */
+  const liveRef = useRef(view);
+  const layersRef = useRef<HTMLDivElement>(null);
+  const wheelTimer = useRef<number | undefined>(undefined);
   const propsRef = useRef(props);
   propsRef.current = props;
+
+  function setView(v: View) {
+    window.clearTimeout(wheelTimer.current);
+    liveRef.current = v;
+    if (layersRef.current) layersRef.current.style.transform = '';
+    setViewState(v);
+  }
+
+  /** Shows view `v` by transforming the already-drawn board, without re-rendering it. */
+  function previewView(v: View) {
+    liveRef.current = v;
+    const el = layersRef.current;
+    const c = committedRef.current;
+    if (!el) return;
+    const W = el.clientWidth;
+    const H = el.clientHeight;
+    const s = Math.min(W / c.w, H / c.h);
+    const k = c.w / v.w;
+    const ox = (W - c.w * s) / 2;
+    const oy = (H - c.h * s) / 2;
+    const tx = ox * (1 - k) + (c.x - v.x) * s * k;
+    const ty = oy * (1 - k) + (c.y - v.y) * s * k;
+    el.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+  }
 
   const drag = useRef<{
     kind: 'pan' | 'node';
@@ -174,29 +211,15 @@ export function MapView(props: MapViewProps) {
     };
   }
 
-  const nodeById = new Map(map.nodes.map((n) => [n.id, n]));
-  const owner = (n: MapNode): Side => control?.[n.id] ?? n.owner;
-
-  // Each location's patch of land; Russian-held patches are tinted, fogged ones darkened.
-  const cells = useMemo(() => territoryCells(map.nodes), [map.nodes]);
-  const russianLand = map.nodes
-    .filter((n) => owner(n) === 'RU')
-    .map((n) => cells.get(n.id))
-    .filter(Boolean)
-    .join(' ');
-  const fogLand = props.fogged
-    ? [...props.fogged]
-        .map((id) => cells.get(id))
-        .filter(Boolean)
-        .join(' ')
-    : '';
-
+  /** Screen to map coordinates, through the view on screen right now. */
   function toSvg(clientX: number, clientY: number) {
-    const svg = svgRef.current!;
-    const ctm = svg.getScreenCTM();
-    if (!ctm) return { x: 0, y: 0 };
-    const p = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
-    return { x: p.x, y: p.y };
+    const el = layersRef.current!.parentElement!;
+    const r = el.getBoundingClientRect();
+    const v = liveRef.current;
+    const s = Math.min(r.width / v.w, r.height / v.h) || 1;
+    const ox = (r.width - v.w * s) / 2;
+    const oy = (r.height - v.h * s) / 2;
+    return { x: v.x + (clientX - r.left - ox) / s, y: v.y + (clientY - r.top - oy) / s };
   }
 
   function clampView(v: View): View {
@@ -207,23 +230,31 @@ export function MapView(props: MapViewProps) {
     return { x, y, w, h };
   }
 
+  function zoomed(v: View, factor: number, cx: number, cy: number): View {
+    const w = Math.min(Math.max(v.w * factor, MAP_WIDTH / 8), MAP_WIDTH * 1.2);
+    const k = w / v.w;
+    return clampView({ x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k, w, h: v.h * k });
+  }
+
   function zoomAt(factor: number, cx: number, cy: number) {
-    setView((v) => {
-      const w = Math.min(Math.max(v.w * factor, MAP_WIDTH / 8), MAP_WIDTH * 1.2);
-      const k = w / v.w;
-      return clampView({ x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k, w, h: v.h * k });
-    });
+    setView(zoomed(liveRef.current, factor, cx, cy));
   }
 
   useEffect(() => {
-    const svg = svgRef.current!;
+    const el = layersRef.current!.parentElement!;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const p = toSvg(e.clientX, e.clientY);
-      zoomAt(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y);
+      // Zoom the drawn board straight away; redraw it sharp once the wheel stops.
+      previewView(zoomed(liveRef.current, e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y));
+      window.clearTimeout(wheelTimer.current);
+      wheelTimer.current = window.setTimeout(() => setView(liveRef.current), 140);
     };
-    svg.addEventListener('wheel', onWheel, { passive: false });
-    return () => svg.removeEventListener('wheel', onWheel);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      window.clearTimeout(wheelTimer.current);
+    };
   }, []);
 
   function onPointerDown(e: React.PointerEvent) {
@@ -237,10 +268,10 @@ export function MapView(props: MapViewProps) {
       edge: edgeAttr != null ? Number(edgeAttr) : null,
       sx: e.clientX,
       sy: e.clientY,
-      start: viewRef.current,
+      start: liveRef.current,
       moved: false,
     };
-    svgRef.current!.setPointerCapture(e.pointerId);
+    layersRef.current!.setPointerCapture(e.pointerId);
   }
 
   function onPointerMove(e: React.PointerEvent) {
@@ -254,15 +285,21 @@ export function MapView(props: MapViewProps) {
       const p = toSvg(e.clientX, e.clientY);
       propsRef.current.onNodeMove?.(d.node, Math.round(p.x), Math.round(p.y));
     } else {
-      const svg = svgRef.current!;
-      const k = Math.max(d.start.w / svg.clientWidth, d.start.h / svg.clientHeight);
-      setView(clampView({ ...d.start, x: d.start.x - dx * k, y: d.start.y - dy * k }));
+      const el = layersRef.current!;
+      const k = Math.max(d.start.w / el.clientWidth, d.start.h / el.clientHeight);
+      previewView(clampView({ ...d.start, x: d.start.x - dx * k, y: d.start.y - dy * k }));
     }
   }
 
-  function onPointerUp(e: React.PointerEvent) {
+  function endDrag() {
     const d = drag.current;
     drag.current = null;
+    if (d?.moved && d.kind === 'pan') setView(liveRef.current);
+    return d;
+  }
+
+  function onPointerUp(e: React.PointerEvent) {
+    const d = endDrag();
     if (!d || d.moved) return;
     const p = propsRef.current;
     if (d.node) p.onNodeClick?.(d.node);
@@ -273,153 +310,74 @@ export function MapView(props: MapViewProps) {
     }
   }
 
-  const zoomCentre = (f: number) => zoomAt(f, view.x + view.w / 2, view.y + view.h / 2);
+  const zoomCentre = (f: number) => {
+    const v = liveRef.current;
+    zoomAt(f, v.x + v.w / 2, v.y + v.h / 2);
+  };
+
+  const viewBox = `${view.x} ${view.y} ${view.w} ${view.h}`;
+  const nodeMove = !!props.onNodeMove;
+  // Click targets on top of everything. Built only when the map or selection
+  // changes; the handlers read the latest props through propsRef.
+  const hitTargets = useMemo(
+    () =>
+      map.nodes.map((n) => (
+        <circle
+          key={`hit-${n.id}`}
+          cx={n.x}
+          cy={n.y}
+          r={22}
+          fill="transparent"
+          stroke={selectedNode === n.id ? '#111' : 'none'}
+          strokeWidth={2}
+          strokeDasharray="4 3"
+          style={{ cursor: nodeMove ? 'move' : 'pointer' }}
+          onMouseEnter={() => propsRef.current.onNodeHover?.(n.id)}
+          onMouseLeave={() => propsRef.current.onNodeHover?.(null)}
+          data-node={n.id}
+          pointerEvents="all"
+        >
+          <title>{n.name}</title>
+        </circle>
+      )),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [map.nodes, selectedNode, nodeMove],
+  );
 
   return (
     <div className="mapview">
-      <svg
-        ref={svgRef}
-        className="board"
-        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
-        preserveAspectRatio="xMidYMid meet"
+      <div
+        ref={layersRef}
+        className="map-layers"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerCancel={endDrag}
       >
-        <defs>
-          <pattern id="sea" width="14" height="14" patternUnits="userSpaceOnUse">
-            <rect width="14" height="14" fill="#b9d3e0" />
-            <path d="M0 7 q3.5 -3 7 0 t7 0" fill="none" stroke="#a7c5d5" />
-          </pattern>
-          <clipPath id="land">
-            <path d={LAND_PATH} />
-          </clipPath>
-          <pattern id="fog" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-            <rect width="12" height="12" fill="#2b3036" />
-            <line x1="0" y1="0" x2="0" y2="12" stroke="#6b737c" strokeWidth="2.5" />
-          </pattern>
-          <filter id="fog-soft" x="-5%" y="-5%" width="110%" height="110%">
-            <feGaussianBlur stdDeviation="7" />
-          </filter>
-          <pattern id="occupied" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="9" height="9" fill="none" />
-            <line x1="0" y1="0" x2="0" y2="9" stroke="#9e3b2f" strokeWidth="2" opacity="0.35" />
-          </pattern>
-        </defs>
-        <rect x={-MAP_WIDTH} y={-MAP_HEIGHT} width={MAP_WIDTH * 3} height={MAP_HEIGHT * 3} fill="url(#sea)" />
-        <path d={BG.neighbours} fill="#d3c9b0" stroke="#8d7f62" strokeWidth={1.2} />
-        <path d={BG.ukraine} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
-        <path d={BG.crimea} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
-        {russianLand && (
-          <g clipPath="url(#land)" pointerEvents="none">
-            <path d={russianLand} fill={SIDE_COLOURS.RU.fill} opacity={0.3} />
-          </g>
+        <svg ref={svgRef} className="board" viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
+          <BoardBase
+            map={map}
+            control={control}
+            selectedEdge={selectedEdge}
+            hideLabels={hideLabels}
+            blownBridges={props.blownBridges}
+            fogged={props.fogged}
+            edgesClickable={!!props.onEdgeClick}
+          />
+        </svg>
+        {/* Highlights, counters and animations get layers of their own, so they
+            repaint without redrawing the whole map underneath. */}
+        {props.underlay && (
+          <svg className="board board-top" viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
+            {props.underlay}
+          </svg>
         )}
-        <path d={BG.crimea} fill="url(#occupied)" />
-        <path d={BG.donbas} fill="url(#occupied)" stroke="#9e3b2f" strokeWidth={1.5} strokeDasharray="6 4" opacity={0.9} />
-        <path d={BG.oblasts} fill="none" stroke="#b4a582" strokeWidth={1} strokeDasharray="4 3" />
-        <path d={BG.rivers} fill="none" stroke="#7fb0cc" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-        <path d={BG.bigRivers} fill="none" stroke="#6fa3c4" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
-        <path d={BG.lakes} fill="#8fbcd6" stroke="#6fa3c4" strokeWidth={1} />
-        {COUNTRY_LABELS.map((l) => {
-          const p = project(l.lon, l.lat);
-          return (
-            <text key={`${l.name}${l.lon}`} x={p.x} y={p.y} className="country-label" textAnchor="middle">
-              {l.name}
-            </text>
-          );
-        })}
-        {SEA_LABELS.map((l) => {
-          const p = project(l.lon, l.lat);
-          return (
-            <text key={l.name} x={p.x} y={p.y} className="sea-label" textAnchor="middle">
-              {l.name}
-            </text>
-          );
-        })}
-        {RIVER_LABELS.map((l) => {
-          const p = project(l.lon, l.lat);
-          return (
-            <text key={`${l.name}${l.lon}`} x={p.x} y={p.y} className="river-label" transform={`rotate(${l.rotate ?? 0} ${p.x} ${p.y})`}>
-              {l.name}
-            </text>
-          );
-        })}
-        <text x={24} y={44} className="map-title">
-          FOURTEEN DAYS · UKRAINE 2022
-        </text>
-
-        {map.edges.map((e, i) => {
-          const a = nodeById.get(e.a);
-          const b = nodeById.get(e.b);
-          if (!a || !b) return null;
-          const s = EDGE_STYLE[e.type];
-          const mx = (a.x + b.x) / 2;
-          const my = (a.y + b.y) / 2;
-          const sel = selectedEdge === i;
-          return (
-            <g key={`${e.a}-${e.b}-${i}`}>
-              {sel && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ef6c00" strokeWidth={s.width + 6} opacity={0.7} />}
-              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash} />
-              {e.type === 'crossing' &&
-                (props.blownBridges?.includes(e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`) ? (
-                  <g>
-                    <title>Bridge blown</title>
-                    <circle cx={mx} cy={my} r={8} fill="#fff3e0" stroke="#b71c1c" strokeWidth={1.5} />
-                    <path d={`M${mx - 5} ${my - 5}L${mx + 5} ${my + 5}M${mx - 5} ${my + 5}L${mx + 5} ${my - 5}`} stroke="#b71c1c" strokeWidth={2.5} />
-                  </g>
-                ) : (
-                  <rect x={mx - 5} y={my - 5} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform={`rotate(45 ${mx} ${my})`} />
-                ))}
-              {props.onEdgeClick && (
-                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={12} data-edge={i} style={{ cursor: 'pointer' }} />
-              )}
-            </g>
-          );
-        })}
-
-        {fogLand && (
-          <g clipPath="url(#land)" pointerEvents="none" className="fog-layer">
-            <path d={fogLand} fill="url(#fog)" opacity={0.36} filter="url(#fog-soft)" />
-          </g>
-        )}
-
-        {map.nodes.map((n) => (
-          <NodeMarker key={n.id} node={n} owner={owner(n)} />
-        ))}
-
-        {!hideLabels &&
-          map.nodes.map((n) => (
-            <text key={`lbl-${n.id}`} x={n.x} y={n.y + 29} className="node-label" textAnchor="middle">
-              <ObjectiveIcons node={n} />
-              {n.name}
-            </text>
-          ))}
-
-        {children}
-
-        {/* Click targets on top of everything */}
-        {map.nodes.map((n) => (
-          <circle
-            key={`hit-${n.id}`}
-            cx={n.x}
-            cy={n.y}
-            r={22}
-            fill="transparent"
-            stroke={selectedNode === n.id ? '#111' : 'none'}
-            strokeWidth={2}
-            strokeDasharray="4 3"
-            style={{ cursor: props.onNodeMove ? 'move' : 'pointer' }}
-            onMouseEnter={() => props.onNodeHover?.(n.id)}
-            onMouseLeave={() => props.onNodeHover?.(null)}
-            data-node={n.id}
-          >
-            <title>{n.name}</title>
-          </circle>
-        ))}
-      </svg>
-      {props.overlay && size.w > 0 && props.overlay(toScreen)}
+        <svg className="board board-top" viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
+          {children}
+          {hitTargets}
+        </svg>
+        {props.overlay && size.w > 0 && props.overlay(toScreen)}
+      </div>
       <div className="zoom">
         <button onClick={() => zoomCentre(1 / 1.4)} title="Zoom in">
           +
@@ -434,3 +392,150 @@ export function MapView(props: MapViewProps) {
     </div>
   );
 }
+
+interface BoardBaseProps {
+  map: GameMap;
+  control?: Record<string, Side>;
+  selectedEdge?: number | null;
+  hideLabels?: boolean;
+  blownBridges?: string[];
+  fogged?: Set<string>;
+  edgesClickable: boolean;
+}
+
+/**
+ * Everything under the counters: geography, territory, fog, roads and
+ * locations. Memoised, so hovering, selecting and panning don't rebuild it.
+ */
+const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabels, blownBridges, fogged, edgesClickable }: BoardBaseProps) {
+  const nodeById = useMemo(() => new Map(map.nodes.map((n) => [n.id, n])), [map.nodes]);
+  const owner = (n: MapNode): Side => control?.[n.id] ?? n.owner;
+
+  // Each location's patch of land; Russian-held patches are tinted, fogged ones darkened.
+  const cells = useMemo(() => territoryCells(map.nodes), [map.nodes]);
+  const russianLand = map.nodes
+    .filter((n) => owner(n) === 'RU')
+    .map((n) => cells.get(n.id))
+    .filter(Boolean)
+    .join(' ');
+  const fogLand = fogged
+    ? [...fogged]
+        .map((id) => cells.get(id))
+        .filter(Boolean)
+        .join(' ')
+    : '';
+
+  return (
+    <>
+    <defs>
+      <pattern id="sea" width="14" height="14" patternUnits="userSpaceOnUse">
+        <rect width="14" height="14" fill="#b9d3e0" />
+        <path d="M0 7 q3.5 -3 7 0 t7 0" fill="none" stroke="#a7c5d5" />
+      </pattern>
+      <clipPath id="land">
+        <path d={LAND_PATH} />
+      </clipPath>
+      <pattern id="fog" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+        <rect width="12" height="12" fill="#2b3036" />
+        <line x1="0" y1="0" x2="0" y2="12" stroke="#6b737c" strokeWidth="2.5" />
+      </pattern>
+      <filter id="fog-soft" x="-5%" y="-5%" width="110%" height="110%">
+        <feGaussianBlur stdDeviation="7" />
+      </filter>
+      <pattern id="occupied" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="9" height="9" fill="none" />
+        <line x1="0" y1="0" x2="0" y2="9" stroke="#9e3b2f" strokeWidth="2" opacity="0.35" />
+      </pattern>
+    </defs>
+    <rect x={-MAP_WIDTH} y={-MAP_HEIGHT} width={MAP_WIDTH * 3} height={MAP_HEIGHT * 3} fill="url(#sea)" />
+    <path d={BG.neighbours} fill="#d3c9b0" stroke="#8d7f62" strokeWidth={1.2} />
+    <path d={BG.ukraine} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
+    <path d={BG.crimea} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
+    {russianLand && (
+      <g clipPath="url(#land)" pointerEvents="none">
+        <path d={russianLand} fill={SIDE_COLOURS.RU.fill} opacity={0.3} />
+      </g>
+    )}
+    <path d={BG.crimea} fill="url(#occupied)" />
+    <path d={BG.donbas} fill="url(#occupied)" stroke="#9e3b2f" strokeWidth={1.5} strokeDasharray="6 4" opacity={0.9} />
+    <path d={BG.oblasts} fill="none" stroke="#b4a582" strokeWidth={1} strokeDasharray="4 3" />
+    <path d={BG.rivers} fill="none" stroke="#7fb0cc" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <path d={BG.bigRivers} fill="none" stroke="#6fa3c4" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+    <path d={BG.lakes} fill="#8fbcd6" stroke="#6fa3c4" strokeWidth={1} />
+    {COUNTRY_LABELS.map((l) => {
+      const p = project(l.lon, l.lat);
+      return (
+        <text key={`${l.name}${l.lon}`} x={p.x} y={p.y} className="country-label" textAnchor="middle">
+          {l.name}
+        </text>
+      );
+    })}
+    {SEA_LABELS.map((l) => {
+      const p = project(l.lon, l.lat);
+      return (
+        <text key={l.name} x={p.x} y={p.y} className="sea-label" textAnchor="middle">
+          {l.name}
+        </text>
+      );
+    })}
+    {RIVER_LABELS.map((l) => {
+      const p = project(l.lon, l.lat);
+      return (
+        <text key={`${l.name}${l.lon}`} x={p.x} y={p.y} className="river-label" transform={`rotate(${l.rotate ?? 0} ${p.x} ${p.y})`}>
+          {l.name}
+        </text>
+      );
+    })}
+    <text x={24} y={44} className="map-title">
+      FOURTEEN DAYS · UKRAINE 2022
+    </text>
+
+    {map.edges.map((e, i) => {
+      const a = nodeById.get(e.a);
+      const b = nodeById.get(e.b);
+      if (!a || !b) return null;
+      const s = EDGE_STYLE[e.type];
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const sel = selectedEdge === i;
+      return (
+        <g key={`${e.a}-${e.b}-${i}`}>
+          {sel && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ef6c00" strokeWidth={s.width + 6} opacity={0.7} />}
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash} />
+          {e.type === 'crossing' &&
+            (blownBridges?.includes(e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`) ? (
+              <g>
+                <title>Bridge blown</title>
+                <circle cx={mx} cy={my} r={8} fill="#fff3e0" stroke="#b71c1c" strokeWidth={1.5} />
+                <path d={`M${mx - 5} ${my - 5}L${mx + 5} ${my + 5}M${mx - 5} ${my + 5}L${mx + 5} ${my - 5}`} stroke="#b71c1c" strokeWidth={2.5} />
+              </g>
+            ) : (
+              <rect x={mx - 5} y={my - 5} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform={`rotate(45 ${mx} ${my})`} />
+            ))}
+          {edgesClickable && (
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={12} data-edge={i} style={{ cursor: 'pointer' }} />
+          )}
+        </g>
+      );
+    })}
+
+    {fogLand && (
+      <g clipPath="url(#land)" pointerEvents="none" className="fog-layer">
+        <path d={fogLand} fill="url(#fog)" opacity={0.36} filter="url(#fog-soft)" />
+      </g>
+    )}
+
+    {map.nodes.map((n) => (
+      <NodeMarker key={n.id} node={n} owner={owner(n)} />
+    ))}
+
+    {!hideLabels &&
+      map.nodes.map((n) => (
+        <text key={`lbl-${n.id}`} x={n.x} y={n.y + 29} className="node-label" textAnchor="middle">
+          <ObjectiveIcons node={n} />
+          {n.name}
+        </text>
+      ))}
+    </>
+  );
+});
