@@ -252,3 +252,4 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 @media (prefers-reduced-motion: reduce) {
   .tw-dial { transition: none !important; }
 }
+.unit-panel .footer { margin-top: auto; padding-top: 8px; border-top: 1px solid #e3d6b6; }

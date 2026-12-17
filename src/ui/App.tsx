@@ -587,6 +587,20 @@ function Game({ openEditor }: { openEditor: () => void }) {
         </section>
       )}
       {error && <p className="error">{error}</p>}
+      <WarDiary state={state} viewer={viewer} />
+      <footer className="footer">
+        <button onClick={() => setShowRules(true)}>Rules & units</button>
+        <button onClick={saveToFile}>Save to file</button>
+        <button onClick={loadFromFile}>Load file</button>
+        <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
+          Map editor
+        </button>
+        <button onClick={startTutorial}>Tutorial</button>
+        <button onClick={() => setSetup('new')}>New game</button>
+        <button className="sound-toggle" onClick={toggleMute} title={muted ? 'Sound is off' : 'Sound is on'} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
+          {muted ? '🔇' : '🔊'}
+        </button>
+      </footer>
     </aside>
   );
 
@@ -732,27 +746,12 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </section>
         )}
 
-        <WarDiary state={state} viewer={viewer} />
-
         {notice && (
           <p className="notice" onClick={() => setNotice(null)}>
             {notice}
           </p>
         )}
 
-        <footer className="footer">
-          <button onClick={() => setShowRules(true)}>Rules & units</button>
-          <button onClick={saveToFile}>Save to file</button>
-          <button onClick={loadFromFile}>Load file</button>
-          <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
-            Map editor
-          </button>
-          <button onClick={startTutorial}>Tutorial</button>
-          <button onClick={() => setSetup('new')}>New game</button>
-          <button className="sound-toggle" onClick={toggleMute} title={muted ? 'Sound is off' : 'Sound is on'} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
-            {muted ? '🔇' : '🔊'}
-          </button>
-        </footer>
       </aside>
 
       {unitPanel}
