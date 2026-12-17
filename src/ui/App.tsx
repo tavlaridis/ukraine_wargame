@@ -31,6 +31,7 @@ import type { ScreenPoint } from './MapView';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 import { Editor } from './Editor';
 import { ReinforcementTicker } from './ReinforcementTicker';
+import { TimeWheel } from './TimeWheel';
 import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
 import { Rules } from './Rules';
@@ -615,6 +616,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           onBackgroundClick={onBackgroundClick}
           overlay={tooltip}
         />
+        <TimeWheel state={state} />
         {!state.winner && <ReinforcementTicker day={state.day} onHoverNode={setArrivalHover} />}
         {preview && hover && (
           <div className="odds-tip">
