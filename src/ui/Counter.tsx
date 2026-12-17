@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { Badge, Side, Unit } from '../engine/types';
 
 export const COUNTER_W = 46;
@@ -185,7 +186,8 @@ export function BadgeIcon({ badge, x, y, s }: { badge: Badge; x: number; y: numb
   );
 }
 
-export function Counter({
+/** Memoised: a unit only changes when an action is played, not on hover. */
+export const Counter = memo(function Counter({
   unit,
   x,
   y,
@@ -232,7 +234,7 @@ export function Counter({
       {unit.dugIn && <rect x={1} y={COUNTER_H - 3} width={COUNTER_W - 2} height={2} fill="#c9a227" />}
     </g>
   );
-}
+});
 
 /** Fog of war: an enemy stack the viewer knows is there but cannot identify. */
 export function UnknownCounter({ side, x, y }: { side: Side; x: number; y: number }) {

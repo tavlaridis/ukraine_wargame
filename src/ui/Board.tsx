@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { unitsAt, visibleNodes } from '../engine/game';
 import { GRAPH } from '../engine/graph';
 import type { GameState, Side, Unit } from '../engine/types';
@@ -78,12 +78,11 @@ export function Board({
   onBackgroundClick,
   overlay,
 }: Props) {
-  const seen = viewer ? visibleNodes(state, viewer) : null;
+  const seen = useMemo(() => (viewer ? visibleNodes(state, viewer) : null), [state, viewer]);
   // Against the computer, show on the map itself what the human can't see.
-  const fogged =
-    seen && state.options.fog && state.options.cpu
-      ? new Set(GAME_MAP.nodes.filter((n) => !seen.has(n.id)).map((n) => n.id))
-      : undefined;
+  // Kept stable between actions, so the map underneath isn't redrawn on hover.
+  const fogKey = seen && state.options.fog && state.options.cpu ? GAME_MAP.nodes.filter((n) => !seen.has(n.id)).map((n) => n.id).join(',') : null;
+  const fogged = useMemo(() => (fogKey === null ? undefined : new Set(fogKey ? fogKey.split(',') : [])), [fogKey]);
   const flashes = useCaptureFlashes(state);
   const burst = useCombatBurst(state);
 
@@ -120,22 +119,26 @@ export function Board({
       fogged={fogged}
       onBackgroundClick={onBackgroundClick && (() => onBackgroundClick())}
       overlay={overlay}
+      underlay={
+        <>
+          {GAME_MAP.nodes.map((n) => {
+            const hl = attackTargets.has(n.id) ? '#e53935' : moveTargets.has(n.id) ? '#2e7d32' : dropTargets.has(n.id) ? '#ef6c00' : null;
+            return hl ? (
+              <circle key={`hl-${n.id}`} cx={n.x} cy={n.y} r={22} fill={hl} fillOpacity={0.18} stroke={hl} strokeWidth={3} className="pulse" />
+            ) : null;
+          })}
+          {highlightNode && <ArrivalMarker node={highlightNode} />}
+          {flashes.map((f) => {
+            const n = GRAPH.node(f.node);
+            return (
+              <g key={`cap-${f.key}-${f.node}`} className="capture-flash" style={{ transformOrigin: `${n.x}px ${n.y}px` }}>
+                <circle cx={n.x} cy={n.y} r={26} fill="none" stroke={SIDE_COLOURS[f.side].fill} strokeWidth={5} />
+              </g>
+            );
+          })}
+        </>
+      }
     >
-      {GAME_MAP.nodes.map((n) => {
-        const hl = attackTargets.has(n.id) ? '#e53935' : moveTargets.has(n.id) ? '#2e7d32' : dropTargets.has(n.id) ? '#ef6c00' : null;
-        return hl ? (
-          <circle key={`hl-${n.id}`} cx={n.x} cy={n.y} r={22} fill={hl} fillOpacity={0.18} stroke={hl} strokeWidth={3} className="pulse" />
-        ) : null;
-      })}
-      {highlightNode && <ArrivalMarker node={highlightNode} />}
-      {flashes.map((f) => {
-        const n = GRAPH.node(f.node);
-        return (
-          <g key={`cap-${f.key}-${f.node}`} className="capture-flash" style={{ transformOrigin: `${n.x}px ${n.y}px` }}>
-            <circle cx={n.x} cy={n.y} r={26} fill="none" stroke={SIDE_COLOURS[f.side].fill} strokeWidth={5} />
-          </g>
-        );
-      })}
       {fogMarkers.map((m) => {
         const node = GRAPH.node(m.node);
         return <UnknownCounter key={`fog-${m.node}`} side={m.side} x={node.x - COUNTER_W / 2} y={node.y - COUNTER_H / 2} />;
