@@ -24,8 +24,9 @@ import { GRAPH } from '../engine/graph';
 import { CRT, DATES, DIG_IN_DAYS, LAST_DAY, LOGISTICS_MAX, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
-import type { Action, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
+import type { Action, CombatReport, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
+import { BattleScreen } from './BattleScreen';
 import { Board } from './Board';
 import type { ScreenPoint } from './MapView';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
@@ -66,17 +67,10 @@ function soundsFor(before: GameState, action: Action, next: GameState) {
     case 'demolish':
       play('bridge');
       break;
-    case 'attack': {
-      const c = next.lastCombat;
+    case 'attack':
+      // The battle screen plays the dice, hits and outcome.
       play('attack');
-      if (c) {
-        setTimeout(() => {
-          if (c.attackerLosses + c.defenderLosses > 0) play('hit');
-          setTimeout(() => play(c.captured ? 'capture' : c.defenderLosses === 0 && !c.retreated ? 'repulse' : 'select'), 250);
-        }, 380);
-      }
       break;
-    }
   }
   if (next.winner && !before.winner) {
     setTimeout(() => play(!human || next.winner === human ? 'victory' : 'defeat'), 900);
@@ -122,6 +116,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [arrivalHover, setArrivalHover] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [handoff, setHandoff] = useState<Side | null>(null);
+  /** A battle being shown. Play waits until the player acknowledges it. */
+  const [battle, setBattle] = useState<{ report: CombatReport; key: number; day: number } | null>(null);
   const [showRules, setShowRules] = useState(false);
 
   const [notice, setNotice] = useState<string | null>(null);
@@ -171,6 +167,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     try {
       const loaded = deserialiseGame(text);
       setState(loaded);
+      setBattle(null);
       setUndoStack([]);
       setSelected([]);
       setSelectedNode(null);
@@ -231,6 +228,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setUndoStack((stack) => recordUndo(stack, before, action, next));
       setState(next);
       soundsFor(before, action, next);
+      if (next.lastCombat) setBattle({ report: next.lastCombat, key: next.history.length, day: before.day });
       setError(null);
       setDropMode(false);
       setRetreatMode(false);
@@ -292,8 +290,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
   // The computer plays its side after a short pause, so its moves can be followed.
   // After a battle it waits longer, so the result can be read.
   useEffect(() => {
-    if (!cpuTurn || replaying) return;
-    const pause = state.lastCombat ? 1500 : 550;
+    if (!cpuTurn || replaying || battle) return;
+    const pause = 550;
     const t = setTimeout(() => {
       try {
         act(botAction(state));
@@ -305,7 +303,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     }, pause);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, cpuTurn, replaying]);
+  }, [state, cpuTurn, replaying, battle]);
 
   function closeSelection() {
     setSelectedNode(null);
@@ -363,6 +361,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const fresh = newGame(seed, options);
     lastDay.current = fresh.day;
     setState(fresh);
+    setBattle(null);
     setUndoStack([]);
     setReplaying(false);
     setSelected([]);
@@ -732,7 +731,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </div>
         )}
 
-        {state.lastCombat && (
+        {state.lastCombat && !battle && (
           <section className="combat fresh" key={`combat-${state.history.length}`}>
             <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
             <div>
@@ -743,6 +742,11 @@ function Game({ openEditor }: { openEditor: () => void }) {
               Attacker loses {state.lastCombat.attackerLosses}, defender loses {state.lastCombat.defenderLosses}
               {state.lastCombat.captured ? '. Position taken.' : state.lastCombat.retreated ? '. Defender retreats.' : '. The line holds.'}
             </div>
+            {(
+              <button className="linkish" onClick={() => setBattle({ report: state.lastCombat!, key: -state.history.length, day: state.day })}>
+                Show the battle again
+              </button>
+            )}
           </section>
         )}
 
@@ -756,7 +760,23 @@ function Game({ openEditor }: { openEditor: () => void }) {
 
       {unitPanel}
 
-      {handoff && !state.winner && (
+      {battle && (
+        <BattleScreen
+          key={battle.key}
+          report={battle.report}
+          day={battle.day}
+          date={DATES[battle.day - 1]}
+          next={
+            state.winner
+              ? 'the war is decided'
+              : state.options.cpu === state.active
+                ? `${sideName(state.active)} (computer) to act`
+                : `${sideName(state.active)} to act`
+          }
+          onClose={() => setBattle(null)}
+        />
+      )}
+      {handoff && !state.winner && !battle && (
         <div className="overlay" onClick={() => setHandoff(null)}>
           <div className="handoff" style={{ background: SIDE_COLOURS[handoff].fill, color: SIDE_COLOURS[handoff].text }}>
             <div className="small">Day {state.day} · {DATES[state.day - 1]} · {WEATHER_INFO[state.weather].label}</div>

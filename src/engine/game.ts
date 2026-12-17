@@ -34,7 +34,7 @@ import {
   oddsColumn,
   weatherWeights,
 } from './rules';
-import type { Action, CombatReport, GameOptions, GameState, LogEntry, Side, Unit, Weather } from './types';
+import type { Action, CombatReport, CombatStep, GameOptions, GameState, LogEntry, Side, Unit, Weather } from './types';
 
 export const other = (s: Side): Side => (s === 'RU' ? 'UA' : 'RU');
 export const sideName = (s: Side): string => (s === 'RU' ? 'Russia' : 'Ukraine');
@@ -721,13 +721,23 @@ function d6(state: GameState): number {
 }
 
 /** Remove steps, spread over the stack, biggest unit first. Returns units destroyed. */
-function inflictLosses(state: GameState, units: Unit[], steps: number): number {
+function inflictLosses(state: GameState, units: Unit[], steps: number, record?: CombatStep[]): number {
   let destroyed = 0;
   for (let i = 0; i < steps; i++) {
     const alive = units.filter((u) => u.steps > 0);
     if (alive.length === 0) break;
     alive.sort((a, b) => b.steps - a.steps);
-    alive[0].steps--;
+    const u = alive[0];
+    u.steps--;
+    record?.push({
+      kind: 'loss',
+      side: u.side,
+      unitId: u.id,
+      name: u.name,
+      stepsLeft: u.steps,
+      maxSteps: u.maxSteps,
+      destroyed: u.steps <= 0,
+    });
   }
   for (const u of units) {
     if (u.steps <= 0 && state.units.includes(u)) {
@@ -764,12 +774,22 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
   const side = attackers[0].side;
   const from = attackers[0].node;
   const preview = previewCombat(state, unitIds, target);
+  const defenders = unitsAt(state, target, other(side));
+  const snapshot = { attackers: structuredClone(attackers), defenders: structuredClone(defenders) };
+  const steps: CombatStep[] = [];
   const roll = d6(state);
   const [aLoss, dLoss, crtRetreat] = CRT[preview.column][roll - 1];
-  const defenders = unitsAt(state, target, other(side));
+  steps.push({
+    kind: 'roll',
+    side,
+    label: `Combat roll on the ${preview.columnLabel} column`,
+    value: roll,
+    detail: `Attacker −${aLoss}, defender −${dLoss}${crtRetreat ? ', defender retreats' : ''}`,
+  });
   // Cities are hard to prise open: their defenders stand unless the odds are overwhelming.
   const retreat = crtRetreat && preview.column >= holdColumn(state, target, other(side));
-  if (crtRetreat && !retreat) log(state, `The defenders of ${GRAPH.node(target).name} hold their ground in the city.`);
+  const holdText = `The defenders of ${GRAPH.node(target).name} hold their ground in the city.`;
+  if (crtRetreat && !retreat) log(state, holdText);
 
   for (const a of attackers) {
     a.acted = true;
@@ -778,8 +798,10 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
     delete a.digInDay;
   }
 
-  inflictLosses(state, attackers, aLoss);
-  inflictLosses(state, defenders, dLoss);
+  inflictLosses(state, attackers, aLoss, steps);
+  inflictLosses(state, defenders, dLoss, steps);
+  if (aLoss + dLoss === 0) steps.push({ kind: 'note', text: 'No losses on either side.' });
+  if (crtRetreat && !retreat && unitsAt(state, target, other(side)).length) steps.push({ kind: 'note', text: holdText });
   // Defending, even with losses, does not cost a unit its trenches; being driven out does.
 
   let retreated = false;
@@ -792,10 +814,12 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
         d.dugIn = false;
         delete d.digInDay;
         retreated = true;
+        steps.push({ kind: 'retreat', side: d.side, unitId: d.id, name: d.name, to });
         log(state, `${d.short} retreats to ${GRAPH.node(to).name}.`);
       } else {
+        steps.push({ kind: 'note', text: `${d.name} is cut off and cannot retreat: it loses a step.` });
         log(state, `${d.short} is cut off and cannot retreat: loses a step.`);
-        inflictLosses(state, [d], 1);
+        inflictLosses(state, [d], 1, steps);
       }
     }
   }
@@ -806,11 +830,15 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
     for (const a of attackersLeft) a.node = target;
     takeControl(state, target, side);
     captured = true;
+    steps.push({ kind: 'note', text: `${sideName(side)} takes ${GRAPH.node(target).name}.` });
+  } else if (!retreated && !(crtRetreat && !retreat) && unitsAt(state, target, other(side)).length > 0) {
+    steps.push({ kind: 'note', text: 'The line holds.' });
   }
 
   if (side === 'RU' && !captured && !retreated) state.stats.ruFailedAttacks++;
 
   const report: CombatReport = {
+    kind: 'attack',
     attackerSide: side,
     target,
     from,
@@ -824,6 +852,9 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
     captured,
     modifiers: preview.modifiers,
     logisticsCost: preview.logisticsCost,
+    columnResults: CRT[preview.column],
+    ...snapshot,
+    steps,
   };
   state.lastCombat = report;
   log(

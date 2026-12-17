@@ -96,7 +96,19 @@ export interface Unit {
 
 export type Weather = 'clear' | 'overcast' | 'rain' | 'mud';
 
+/** One beat of a battle, in the order it happened, for the battle screen. */
+export type CombatStep =
+  /** A die roll. `hit` marks rolls that cause a loss on their own (e.g. a free hit on a retreating unit). */
+  | { kind: 'roll'; side: Side; label: string; value: number; hit?: boolean; detail?: string }
+  /** One step removed from a unit. */
+  | { kind: 'loss'; side: Side; unitId: string; name: string; stepsLeft: number; maxSteps: number; destroyed: boolean }
+  /** A unit falls back to another location. */
+  | { kind: 'retreat'; side: Side; unitId: string; name: string; to: string }
+  | { kind: 'note'; text: string };
+
 export interface CombatReport {
+  /** An attack, or a retreat order that drew enemy fire. Missing in old saves: an attack. */
+  kind?: 'attack' | 'retreat';
   attackerSide: Side;
   target: string;
   from: string;
@@ -110,6 +122,13 @@ export interface CombatReport {
   captured: boolean;
   modifiers: string[];
   logisticsCost: number;
+  /** Results on the odds column for rolls 1 to 6: [attacker losses, defender losses, defender retreats]. */
+  columnResults?: [number, number, 0 | 1][];
+  /** The units as they stood before the battle. */
+  attackers?: Unit[];
+  defenders?: Unit[];
+  /** What happened, roll by roll. Missing in old saves. */
+  steps?: CombatStep[];
 }
 
 export interface DayStats {
