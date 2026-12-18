@@ -1,7 +1,29 @@
 // Sound effects, synthesised with the Web Audio API: no audio files to ship.
 // Every sound is a few oscillators and filtered noise bursts with envelopes.
 
-export type SoundName = 'select' | 'move' | 'airdrop' | 'attack' | 'hit' | 'capture' | 'repulse' | 'bridge' | 'dice' | 'day' | 'victory' | 'defeat' | 'error';
+export type SoundName =
+  | 'select'
+  | 'move'
+  | 'airdrop'
+  | 'attack'
+  | 'hit'
+  | 'capture'
+  | 'repulse'
+  | 'bridge'
+  | 'dice'
+  | 'day'
+  | 'victory'
+  | 'defeat'
+  | 'error'
+  // Battle screen beats.
+  | 'dieLand'
+  | 'rollHit'
+  | 'rollMiss'
+  | 'destroyed'
+  | 'retreat'
+  | 'fallback'
+  | 'hold'
+  | 'withdraw';
 
 const MUTE_KEY = 'ukraine-wargame-muted';
 
@@ -53,9 +75,11 @@ interface ToneOpts {
   dur: number;
   gain?: number;
   attack?: number;
+  /** Where to send the sound: the master output unless given. */
+  out?: AudioNode;
 }
 
-function tone({ freq, to, type = 'sine', at = 0, dur, gain = 0.5, attack = 0.005 }: ToneOpts) {
+function tone({ freq, to, type = 'sine', at = 0, dur, gain = 0.5, attack = 0.005, out }: ToneOpts) {
   const a = audio();
   if (!a) return;
   const t0 = a.ac.currentTime + at;
@@ -67,7 +91,7 @@ function tone({ freq, to, type = 'sine', at = 0, dur, gain = 0.5, attack = 0.005
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(g).connect(a.out);
+  osc.connect(g).connect(out ?? a.out);
   osc.start(t0);
   osc.stop(t0 + dur + 0.05);
 }
@@ -81,9 +105,10 @@ interface NoiseOpts {
   to?: number;
   q?: number;
   attack?: number;
+  out?: AudioNode;
 }
 
-function burst({ at = 0, dur, gain = 0.6, filter = 'lowpass', freq, to, q = 0.8, attack = 0.004 }: NoiseOpts) {
+function burst({ at = 0, dur, gain = 0.6, filter = 'lowpass', freq, to, q = 0.8, attack = 0.004, out }: NoiseOpts) {
   const a = audio();
   if (!a) return;
   const t0 = a.ac.currentTime + at;
@@ -98,7 +123,7 @@ function burst({ at = 0, dur, gain = 0.6, filter = 'lowpass', freq, to, q = 0.8,
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(f).connect(g).connect(a.out);
+  src.connect(f).connect(g).connect(out ?? a.out);
   src.start(t0, Math.random());
   src.stop(t0 + dur + 0.05);
 }
@@ -163,6 +188,52 @@ const SOUNDS: Record<SoundName, () => void> = {
       t += 0.05 + i * 0.018;
     }
   },
+  // The die comes to rest: a short wooden knock.
+  dieLand: () => {
+    burst({ dur: 0.07, gain: 0.45, filter: 'bandpass', freq: 900, q: 3, attack: 0.001 });
+    tone({ freq: 180, to: 120, type: 'triangle', dur: 0.08, gain: 0.18, attack: 0.001 });
+  },
+  // A roll that hits: a sharp shell impact.
+  rollHit: () => {
+    burst({ dur: 0.45, gain: 0.6, freq: 3000, to: 90, attack: 0.001 });
+    tone({ freq: 110, to: 40, dur: 0.35, gain: 0.3 });
+  },
+  // A roll that misses: a round whistling past.
+  rollMiss: () => {
+    tone({ freq: 2400, to: 900, type: 'sine', dur: 0.35, gain: 0.07, attack: 0.03 });
+    burst({ at: 0.3, dur: 0.12, gain: 0.12, filter: 'highpass', freq: 2500 });
+  },
+  // A unit wiped out: the biggest explosion, with secondary blasts.
+  destroyed: () => {
+    burst({ dur: 1.3, gain: 0.9, freq: 2200, to: 45, attack: 0.002 });
+    tone({ freq: 65, to: 22, dur: 1.1, gain: 0.5 });
+    burst({ at: 0.25, dur: 0.5, gain: 0.35, freq: 1400, to: 100 });
+    burst({ at: 0.5, dur: 0.4, gain: 0.25, freq: 1100, to: 90 });
+    burst({ at: 0.2, dur: 0.9, gain: 0.12, filter: 'highpass', freq: 2800, to: 1500 });
+  },
+  // A unit pulls back: engines receding into the distance.
+  retreat: () => {
+    burst({ dur: 0.9, gain: 0.3, freq: 300, to: 90, attack: 0.03 });
+    tone({ freq: 62, to: 40, type: 'sawtooth', dur: 0.9, gain: 0.07, attack: 0.03 });
+    for (let i = 0; i < 5; i++) burst({ at: 0.05 + i * 0.13, dur: 0.035, gain: 0.07 - i * 0.012, filter: 'bandpass', freq: 2000, q: 6 });
+  },
+  // Outcome: the defender falls back but the place is not yet taken. A rising two-note call.
+  fallback: () => {
+    tone({ freq: 392, type: 'triangle', dur: 0.14, gain: 0.16 });
+    tone({ freq: 523, type: 'triangle', at: 0.14, dur: 0.4, gain: 0.16 });
+  },
+  // Outcome: the line holds. A snare roll and a low, steady horn.
+  hold: () => {
+    for (let i = 0; i < 10; i++) burst({ at: i * 0.045, dur: 0.05, gain: 0.08 + i * 0.012, filter: 'bandpass', freq: 1800, q: 1.5, attack: 0.002 });
+    burst({ at: 0.46, dur: 0.25, gain: 0.3, filter: 'bandpass', freq: 1500, q: 1.2, attack: 0.002 });
+    tone({ freq: 196, type: 'sawtooth', at: 0.46, dur: 0.8, gain: 0.06, attack: 0.04 });
+    tone({ freq: 294, type: 'triangle', at: 0.46, dur: 0.8, gain: 0.1, attack: 0.04 });
+  },
+  // Outcome: a retreat order carried out. A soft falling call.
+  withdraw: () => {
+    tone({ freq: 440, type: 'triangle', dur: 0.2, gain: 0.13 });
+    tone({ freq: 330, type: 'triangle', at: 0.2, dur: 0.5, gain: 0.13 });
+  },
   victory: () => {
     const notes = [523, 659, 784, 1047, 784, 1047];
     notes.forEach((f, i) => tone({ freq: f, type: 'triangle', at: i * 0.16, dur: i === notes.length - 1 ? 0.9 : 0.18, gain: 0.2 }));
@@ -180,4 +251,69 @@ export function play(name: SoundName) {
   } catch {
     // Audio is decoration: never let it break the game.
   }
+}
+
+/**
+ * Distant gunfire under the battle screen: rifle crackle, machine-gun bursts and
+ * far-off shell thumps, at random, quietly. Returns a function that fades it out.
+ * Sounds already scheduled keep playing through the fade, so it never cuts off hard.
+ */
+export function startBattleAmbience(intensity = 1): () => void {
+  const a = audio();
+  if (!a) return () => {};
+  const bed = a.ac.createGain();
+  bed.gain.setValueAtTime(0.0001, a.ac.currentTime);
+  bed.gain.exponentialRampToValueAtTime(0.55, a.ac.currentTime + 0.6);
+  bed.connect(a.out);
+
+  const shot = (at: number, gain: number) =>
+    burst({ at, dur: 0.06, gain, filter: 'bandpass', freq: 1200 + Math.random() * 900, q: 1.2, attack: 0.001, out: bed });
+
+  const tick = () => {
+    if (muted) return;
+    const r = Math.random();
+    if (r < 0.45) {
+      // A few scattered rifle shots.
+      const n = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) shot(Math.random() * 0.35, 0.05 + Math.random() * 0.06);
+    } else if (r < 0.7) {
+      // A machine-gun burst.
+      const n = 4 + Math.floor(Math.random() * 5);
+      const gap = 0.06 + Math.random() * 0.02;
+      for (let i = 0; i < n; i++) shot(i * gap, 0.05 + Math.random() * 0.02);
+    } else {
+      // A far-off shell landing.
+      burst({ dur: 0.7, gain: 0.18 + Math.random() * 0.1, freq: 500, to: 60, attack: 0.01, out: bed });
+      tone({ freq: 60, to: 30, dur: 0.6, gain: 0.1, out: bed });
+    }
+  };
+
+  let timer: ReturnType<typeof setTimeout>;
+  const schedule = () => {
+    timer = setTimeout(() => {
+      try {
+        tick();
+      } catch {
+        // decoration only
+      }
+      schedule();
+    }, (250 + Math.random() * 650) / Math.max(0.5, intensity));
+  };
+  schedule();
+
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    try {
+      const t = a.ac.currentTime;
+      bed.gain.cancelScheduledValues(t);
+      bed.gain.setValueAtTime(Math.max(0.0001, bed.gain.value), t);
+      bed.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+      setTimeout(() => bed.disconnect(), 2500);
+    } catch {
+      // decoration only
+    }
+  };
 }

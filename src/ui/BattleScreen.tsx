@@ -3,7 +3,7 @@ import { sideName } from '../engine/game';
 import { GRAPH } from '../engine/graph';
 import type { CombatReport, CombatStep, Side, Unit } from '../engine/types';
 import { Counter, COUNTER_H, COUNTER_W, HP_BAR_H, SIDE_COLOURS } from './Counter';
-import { play } from './sound';
+import { play, startBattleAmbience, type SoundName } from './sound';
 
 // The battle screen: plays a battle back beat by beat (odds, each die roll,
 // each step lost, retreats, the outcome) and holds the game until the
@@ -26,24 +26,36 @@ const PIPS: Record<number, [number, number][]> = {
   6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]],
 };
 
-/** A die that tumbles through random faces, then lands on its value. */
-function Die({ value, side, tumble }: { value: number; side: Side; tumble: boolean }) {
+/** The closing sound for a battle's result. */
+function outcomeSound(r: CombatReport): SoundName {
+  if (r.captured) return 'capture';
+  if (r.kind === 'retreat') return 'withdraw';
+  if (r.retreated) return 'fallback';
+  return 'hold';
+}
+
+/** A die that tumbles through random faces, then lands on its value (with a knock, then a hit or miss if the roll decides one). */
+function Die({ value, side, tumble, hit }: { value: number; side: Side; tumble: boolean; hit?: boolean }) {
   const [face, setFace] = useState(tumble ? 1 + Math.floor(Math.random() * 6) : value);
   const [landed, setLanded] = useState(!tumble);
   useEffect(() => {
     if (!tumble) return;
     play('dice');
+    let after: ReturnType<typeof setTimeout> | undefined;
     const spin = setInterval(() => setFace(1 + Math.floor(Math.random() * 6)), 70);
     const stop = setTimeout(() => {
       clearInterval(spin);
       setFace(value);
       setLanded(true);
+      play('dieLand');
+      if (hit !== undefined) after = setTimeout(() => play(hit ? 'rollHit' : 'rollMiss'), 120);
     }, 650);
     return () => {
       clearInterval(spin);
       clearTimeout(stop);
+      clearTimeout(after);
     };
-  }, [tumble, value]);
+  }, [tumble, value, hit]);
   const c = SIDE_COLOURS[side];
   return (
     <svg className={`bdie ${landed ? 'landed' : 'tumbling'}`} viewBox="0 0 30 30" width={44} height={44} aria-label={`Rolled ${value}`}>
@@ -82,7 +94,7 @@ function StepLine({ step, latest, report }: { step: CombatStep; latest: boolean;
     case 'roll':
       return (
         <li className={`bstep roll ${step.hit === true ? 'hit' : step.hit === false ? 'miss' : ''}`}>
-          <Die value={step.value} side={step.side} tumble={latest && !reducedMotion()} />
+          <Die value={step.value} side={step.side} hit={step.hit} tumble={latest && !reducedMotion()} />
           <div>
             <b>{step.label}</b>
             {step.detail && <div className="bdetail">{step.detail}</div>}
@@ -150,14 +162,30 @@ export function BattleScreen({
     const wait = shown === 0 ? INTRO_MS : prev?.kind === 'roll' ? ROLL_MS : STEP_MS;
     const t = setTimeout(() => {
       const step = steps[shown];
-      if (step.kind === 'loss') play('hit');
-      if (shown + 1 === steps.length) {
-        setTimeout(() => play(report.captured ? 'capture' : report.retreated ? 'select' : 'repulse'), 200);
-      }
+      if (step.kind === 'loss') play(step.destroyed ? 'destroyed' : 'hit');
+      else if (step.kind === 'retreat') play('retreat');
       setShown(shown + 1);
     }, wait);
     return () => clearTimeout(t);
   }, [shown, done, steps, report]);
+
+  // Distant gunfire while the battle plays out; it fades as the result comes in.
+  const stopAmbience = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (shown >= steps.length) return;
+    stopAmbience.current = startBattleAmbience(report.kind === 'retreat' ? 0.7 : 1);
+    return () => stopAmbience.current?.();
+    // Once per battle screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The result's sound, whether the beats ran out or the player skipped ahead.
+  useEffect(() => {
+    if (!done) return;
+    stopAmbience.current?.();
+    const t = setTimeout(() => play(outcomeSound(report)), 200);
+    return () => clearTimeout(t);
+  }, [done, report]);
 
   useEffect(() => {
     button.current?.focus();
