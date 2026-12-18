@@ -171,7 +171,34 @@ export interface GameOptions {
   cpu: Side | null;
   /** How well the computer plays. Normal is the balanced game; missing means normal. */
   difficulty?: Difficulty;
+  /** Historical and random events at dawn. Missing means on. */
+  events?: boolean;
 }
+
+/** An event that has happened, as recorded in the game. Text comes from its definition (events.ts). */
+export interface FiredEvent {
+  day: number;
+  id: string;
+  /** What the event did, in words ("2 GTA loses a step at Konotop."). */
+  results: string[];
+  /** For a decision: the option chosen, once chosen. */
+  choice?: number;
+}
+
+/** A decision an event puts to one side. Nothing else can happen until it is made. */
+export interface PendingDecision {
+  eventId: string;
+  side: Side;
+  /** The side whose turn it is once the decision is made. */
+  resume: Side;
+}
+
+/** A lasting effect of an event, until dusk of `untilDay`. */
+export type EventModifier =
+  /** Attacks by `side` shift `columns`; limited to attacks from `from` into `into` when given. */
+  | { kind: 'column'; side: Side; columns: number; untilDay: number; label: string; from?: string[]; into?: string[] }
+  /** No Russian air support, even in clear weather. */
+  | { kind: 'noAirSupport'; untilDay: number; label: string };
 
 /**
  * Computer opponent strength. Easy: the computer plays loosely and cautiously
@@ -223,6 +250,14 @@ export interface GameState {
   nextUnitNumber: number;
   winner: Side | null;
   winReason: string | null;
+  /** Events so far, oldest first. Missing in older saves. */
+  events?: FiredEvent[];
+  /** A decision an event is waiting on. */
+  decision?: PendingDecision | null;
+  /** Lasting event effects. */
+  modifiers?: EventModifier[];
+  /** Random stream for events, kept apart from the dice so events do not change combat rolls. */
+  eventRng?: number;
 }
 
 export type Action =
@@ -236,4 +271,6 @@ export type Action =
   | { type: 'endActivation' }
   /** Done with a stack that split: the rest of it stays put. */
   | { type: 'finishStack' }
+  /** Answer an event's decision: the index of the option chosen. */
+  | { type: 'decide'; option: number }
   | { type: 'pass' };

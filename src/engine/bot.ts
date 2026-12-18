@@ -35,6 +35,7 @@ import {
   unitsAt,
 } from './game';
 import { CRT } from './rules';
+import { botDecision } from './events';
 import type { Action, Difficulty, GameState, Side, Unit } from './types';
 
 /** What the bot thinks one step lost to a free hit on leaving contact is worth. */
@@ -502,6 +503,7 @@ export function botAction(state: GameState): Action {
   const level = state.options.cpu === state.active ? (state.options.difficulty ?? 'normal') : 'normal';
   style = { ...DIFFICULTY_STYLE[level], seed: (state.rng ^ (state.history.length * 2654435761)) >>> 0 };
   try {
+    if (state.decision) return { type: 'decide', option: botDecision(state) };
     // Digging in is a free order that moving later simply cancels, so every
     // unit that can starts digging; the rest of the turn is then played as usual.
     const dig = canDigIn(state, state.units.filter((u) => u.side === state.active).map((u) => u.id));

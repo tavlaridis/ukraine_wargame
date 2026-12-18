@@ -81,6 +81,10 @@ npm run dev      # open the printed localhost URL
   hits on units pulling out of contact.
 - **Weather you can see:** a weather card with today's effects and tomorrow's
   odds, a badge and tint on the map, and a time-of-day wheel.
+- **Events:** historical moments (Snake Island, the Irpin dam, the 64 km
+  convoy, Javelins arriving) and random fortunes of war (Bayraktar strikes,
+  fuel shortages, partisans, jamming) pop up at dawn and sway the battle. Two
+  are decisions for a side. Can be switched off for a new game.
 - **Battle screen:** every battle plays out roll by roll and waits for you to
   continue.
 - **Fog of war:** enemy-held country out of sight is darkened and enemy stacks

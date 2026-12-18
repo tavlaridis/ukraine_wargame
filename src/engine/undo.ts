@@ -16,6 +16,7 @@ export interface UndoEntry {
 /** Why an action cannot be undone, or null if it can. */
 export function undoBlocker(before: GameState, action: Action, after: GameState): string | null {
   if (action.type === 'attack') return 'attacks cannot be undone';
+  if (action.type === 'decide') return 'decisions cannot be undone';
   if (after.rng !== before.rng) return 'dice were rolled';
   if (after.day !== before.day || after.winner) return 'the day has ended';
   const side = before.active;
@@ -60,7 +61,7 @@ export function recordUndo(stack: UndoEntry[], before: GameState, action: Action
     // human) do not lock in the human's moves: undoing a move also takes back
     // the computer's reply, which it will play the same way again.
     const human = cpu === 'RU' ? 'UA' : 'RU';
-    if (action.type === 'attack' || after.rng !== before.rng || after.day !== before.day || after.winner) return [];
+    if (action.type === 'attack' || action.type === 'decide' || after.rng !== before.rng || after.day !== before.day || after.winner) return [];
     const seenBefore = visibleEnemyIds(before, human);
     for (const id of visibleEnemyIds(after, human)) if (!seenBefore.has(id)) return [];
     return stack;

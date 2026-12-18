@@ -51,7 +51,7 @@ describe('logistics', () => {
   });
 
   it('refills each dawn up to the maximum', () => {
-    let s = newGame(3, HOT_SEAT);
+    let s = newGame(3, { ...HOT_SEAT, events: false });
     s = { ...s, logistics: 0 };
     s = playUntil(s, (x) => x.day === 2);
     expect(s.logistics).toBe(LOGISTICS_DAILY);

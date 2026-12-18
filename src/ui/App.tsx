@@ -30,6 +30,7 @@ import { botAction } from '../engine/bot';
 import type { Action, CombatReport, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
 import { BattleScreen } from './BattleScreen';
+import { ActiveEffects, EventPopup } from './EventPopup';
 import { Board } from './Board';
 import type { ScreenPoint } from './MapView';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
@@ -138,6 +139,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
     }
   });
   const [dayBanner, setDayBanner] = useState<number | null>(null);
+  // Events already shown as popups (an index into state.events). A loaded game
+  // only shows a decision still waiting for an answer.
+  const [eventsShown, setEventsShown] = useState(() => firstUnshown(state));
   const lastDay = useRef(state.day);
 
   function toggleMute() {
@@ -171,6 +175,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     try {
       const loaded = deserialiseGame(text);
       setState(loaded);
+      setEventsShown(firstUnshown(loaded));
       setBattle(null);
       setUndoStack([]);
       setSelected([]);
@@ -188,6 +193,10 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const cpu = state.options.cpu;
   const human: Side | null = cpu ? (cpu === 'RU' ? 'UA' : 'RU') : null;
   const cpuTurn = !!cpu && state.active === cpu && !state.winner;
+  const events = state.events ?? [];
+  const eventShowing = eventsShown < events.length && !replaying ? events[eventsShown] : null;
+  // The computer waits while event popups are read, unless it has to answer one.
+  const cpuDeciding = !!cpu && state.decision?.side === cpu;
   const viewer: Side | null = state.winner ? null : (human ?? state.active);
   const seen = useMemo(() => (viewer ? visibleNodes(state, viewer) : null), [state, viewer]);
 
@@ -305,7 +314,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
   // The computer plays its side after a short pause, so its moves can be followed.
   // After a battle it waits longer, so the result can be read.
   useEffect(() => {
-    if (!cpuTurn || replaying || battle) return;
+    if (!cpuTurn || replaying || battle || (eventShowing && !cpuDeciding)) return;
     const pause = 550;
     const t = setTimeout(() => {
       try {
@@ -318,7 +327,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     }, pause);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, cpuTurn, replaying, battle]);
+  }, [state, cpuTurn, replaying, battle, eventShowing, cpuDeciding]);
 
   function closeSelection() {
     setSelectedNode(null);
@@ -376,6 +385,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const fresh = newGame(seed, options);
     lastDay.current = fresh.day;
     setState(fresh);
+    setEventsShown(0);
     setBattle(null);
     setUndoStack([]);
     setReplaying(false);
@@ -716,6 +726,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
             Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
           </div>
           <WeatherCard state={state} />
+          <ActiveEffects state={state} />
           <InitiativeTrack value={state.initiative} />
           <div className="actions-row">
             {(['RU', 'UA'] as Side[]).map((s) => (
@@ -847,6 +858,17 @@ function Game({ openEditor }: { openEditor: () => void }) {
           onClose={() => setBattle(null)}
         />
       )}
+      {eventShowing && !battle && !handoff && !setup && (
+        <EventPopup
+          key={eventsShown}
+          event={eventShowing}
+          canDecide={!!state.decision && state.decision.eventId === eventShowing.id && !cpuDeciding}
+          waiting={cpuDeciding}
+          onDecide={(option) => act({ type: 'decide', option })}
+          onClose={() => setEventsShown((n) => n + 1)}
+          remaining={events.length - eventsShown - 1}
+        />
+      )}
       {handoff && !state.winner && !battle && (
         <div className="overlay" onClick={() => setHandoff(null)}>
           <div className="handoff" style={{ background: SIDE_COLOURS[handoff].fill, color: SIDE_COLOURS[handoff].text }}>
@@ -881,6 +903,15 @@ function Game({ openEditor }: { openEditor: () => void }) {
   );
 }
 
+/** The first event not yet shown: in a loaded game, only an unanswered decision. */
+function firstUnshown(state: GameState): number {
+  const events = state.events ?? [];
+  if (state.decision) {
+    for (let i = events.length - 1; i >= 0; i--) if (events[i].id === state.decision.eventId) return i;
+  }
+  return events.length;
+}
+
 /** Choose sides, difficulty and fog for a new game. On the first visit it also offers the tutorial. */
 function SetupDialog({
   welcome,
@@ -898,6 +929,7 @@ function SetupDialog({
   const [cpu, setCpu] = useState<Side | null>(initial.cpu);
   const [difficulty, setDifficulty] = useState<Difficulty>(initial.difficulty ?? 'normal');
   const [fog, setFog] = useState(initial.fog);
+  const [events, setEvents] = useState(initial.events !== false);
   return (
     <div className="overlay">
       <div className="welcome" role="dialog" aria-label="New game">
@@ -933,10 +965,13 @@ function SetupDialog({
           <label className="check">
             <input type="checkbox" checked={fog} onChange={(e) => setFog(e.target.checked)} /> Fog of war
           </label>
+          <label className="check" title="Historical moments and the fortunes of war pop up at dawn and sway the battle.">
+            <input type="checkbox" checked={events} onChange={(e) => setEvents(e.target.checked)} /> Historical and random events
+          </label>
         </div>
         <div className="buttons">
           {welcome && <button onClick={onTutorial}>Play the tutorial</button>}
-          <button className="primary" onClick={() => onStart({ fog, cpu, difficulty })}>
+          <button className="primary" onClick={() => onStart({ fog, cpu, difficulty, events })}>
             {welcome ? 'Start a game' : 'Start'}
           </button>
           <button onClick={onCancel}>{welcome ? 'Close' : 'Cancel'}</button>

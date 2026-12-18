@@ -157,6 +157,10 @@ const STEPS: Step[] = [
           The wheel at the top of the map shows the hour: each action moves the day from dawn toward dusk. When you have nothing more to do,
           press “Pass for the rest of the day”. The day ends when both sides are done.
         </p>
+        <p>
+          From day 2, <b>events</b> pop up at dawn: history (Snake Island, the 64 km convoy) and the fortunes of war (drone strikes,
+          fuel shortages, partisans). Some ask you to decide. Lasting effects show under the weather.
+        </p>
       </>
     ),
   },

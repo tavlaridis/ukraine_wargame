@@ -50,7 +50,7 @@ describe('computer opponent', () => {
       let s = newGame(5, { fog: true, cpu });
       // The human's side simply passes; the computer must keep making legal moves.
       let guard = 0;
-      while (!s.winner && guard++ < 3000) s = applyAction(s, s.active === cpu ? botAction(s) : { type: 'pass' });
+      while (!s.winner && guard++ < 3000) s = applyAction(s, s.active === cpu || s.decision ? botAction(s) : { type: 'pass' });
       expect(s.winner).not.toBeNull();
       if (cpu === 'RU') expect(objectiveStatus(s).donbas.held).toBeGreaterThan(3);
     }

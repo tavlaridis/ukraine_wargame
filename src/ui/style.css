@@ -348,3 +348,29 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .hover-tip .move-leg .why { color: #b26a00; }
 .hover-tip .move-warn { color: #c62828; margin-top: 2px; }
 .hover-tip .move-stop { color: #6d4c41; font-style: italic; margin-top: 2px; }
+
+/* Event popups: a dispatch card per event, at dawn. */
+.event-overlay { z-index: 25; animation: fade-in 0.25s ease-out; }
+.event-card { background: #fffaf0; max-width: 480px; width: calc(100vw - 40px); padding: 18px 26px 20px; border-radius: 8px; border-top: 8px solid #5b4a2c; box-shadow: 0 12px 40px #0008; animation: event-in 0.35s ease-out; }
+@keyframes event-in { from { transform: translateY(16px) scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }
+.event-kicker { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #7a6a4c; text-transform: uppercase; letter-spacing: 0.05em; }
+.event-kind { font-weight: 700; }
+.event-kind.historical { color: #5b4a2c; }
+.event-kind.random { color: #8a5a00; }
+.event-card h2 { font: 700 24px Georgia, serif; color: #2b2316; margin: 8px 0 6px; }
+.event-text { font: italic 15px/1.45 Georgia, serif; color: #3a3122; margin: 0 0 10px; }
+.event-favours { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.event-results { margin: 8px 0 14px; padding: 8px 12px 8px 28px; background: #f3ead6; border-radius: 6px; font-size: 14px; }
+.event-results li { margin: 2px 0; }
+.event-prompt { margin: 8px 0; font-size: 14px; }
+.event-decision { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
+.event-option { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid #b9a682; background: #fff; border-radius: 6px; cursor: pointer; font: inherit; }
+.event-option span { font-size: 13px; color: #4a4030; }
+.event-option:hover:not(:disabled) { background: #f6eedb; border-color: #5b4a2c; }
+.event-option:disabled { opacity: 0.6; cursor: default; }
+.event-card .buttons { justify-content: flex-end; }
+.event-card button.primary { background: #5b4a2c; color: #fff; border-color: #5b4a2c; }
+.active-effects { background: #f3ead6; border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 12px; }
+.active-effects h3 { margin: 0 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #5b4a2c; }
+.active-effects ul { margin: 0; padding-left: 16px; }
+@media (prefers-reduced-motion: reduce) { .event-overlay, .event-card { animation: none !important; } }

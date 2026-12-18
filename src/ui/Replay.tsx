@@ -6,6 +6,7 @@ import { DATES, LAST_DAY, WEATHER_INFO } from '../engine/rules';
 import { WeatherIcon } from './Weather';
 import type { Action, GameState } from '../engine/types';
 import { Board } from './Board';
+import { eventDef } from '../engine/events';
 
 const NONE = new Set<string>();
 
@@ -34,6 +35,10 @@ function describe(action: Action | null, before: GameState | null): string {
       return `${side} leaves the rest of the stack in place.`;
     case 'pass':
       return `${side} passes.`;
+    case 'decide': {
+      const d = before.decision ? eventDef(before.decision.eventId).decision : undefined;
+      return `${side} decides: ${d?.options[action.option]?.label ?? 'an event'}.`;
+    }
   }
 }
 
