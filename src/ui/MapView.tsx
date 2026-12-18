@@ -4,7 +4,7 @@ import { MAP_HEIGHT, MAP_WIDTH, project } from '../data/projection';
 import type { GameMap, MapNode, Side } from '../engine/types';
 import { SIDE_COLOURS } from './Counter';
 import { ROAD_STYLE, roadShape } from './roads';
-import { territoryCells } from './territory';
+import { territoryField } from './territory';
 
 // The board: background geography, roads and locations, with mouse-wheel zoom
 // and drag-to-pan. Used by both the game and the map editor.
@@ -477,19 +477,14 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
   const nodeById = useMemo(() => new Map(map.nodes.map((n) => [n.id, n])), [map.nodes]);
   const owner = (n: MapNode): Side => control?.[n.id] ?? n.owner;
 
-  // Each location's patch of land; Russian-held patches are tinted, fogged ones darkened.
-  const cells = useMemo(() => territoryCells(map.nodes), [map.nodes]);
-  const russianLand = map.nodes
-    .filter((n) => owner(n) === 'RU')
-    .map((n) => cells.get(n.id))
-    .filter(Boolean)
-    .join(' ');
-  const fogLand = fogged
-    ? [...fogged]
-        .map((id) => cells.get(id))
-        .filter(Boolean)
-        .join(' ')
-    : '';
+  // Russian-held land is tinted, fogged land darkened, both as smooth regions around their locations.
+  const field = useMemo(() => territoryField(map.nodes), [map.nodes]);
+  const russianKey = map.nodes.filter((n) => owner(n) === 'RU').map((n) => n.id).join(',');
+  const russianLand = useMemo(() => {
+    const held = new Set(russianKey.split(','));
+    return field((n) => held.has(n.id));
+  }, [field, russianKey]);
+  const fogLand = useMemo(() => (fogged && fogged.size ? field((n) => fogged.has(n.id)) : ''), [field, fogged]);
 
   return (
     <>
@@ -505,6 +500,9 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
         <rect width="12" height="12" fill="#2b3036" />
         <line x1="0" y1="0" x2="0" y2="12" stroke="#6b737c" strokeWidth="2.5" />
       </pattern>
+      <filter id="territory-soft" x="-5%" y="-5%" width="110%" height="110%">
+        <feGaussianBlur stdDeviation="3" />
+      </filter>
       <filter id="fog-soft" x="-5%" y="-5%" width="110%" height="110%">
         <feGaussianBlur stdDeviation="7" />
       </filter>
@@ -518,8 +516,9 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
     <path d={BG.ukraine} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
     <path d={BG.crimea} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
     {russianLand && (
-      <g clipPath="url(#land)" pointerEvents="none">
-        <path d={russianLand} fill={SIDE_COLOURS.RU.fill} opacity={0.3} />
+      <g clipPath="url(#land)" pointerEvents="none" className="territory-layer">
+        <path d={russianLand} fill={SIDE_COLOURS.RU.fill} fillRule="evenodd" opacity={0.3} filter="url(#territory-soft)" />
+        <path d={russianLand} fill="none" stroke={SIDE_COLOURS.RU.fill} strokeWidth={2} opacity={0.55} strokeLinejoin="round" />
       </g>
     )}
     <path d={BG.crimea} fill="url(#occupied)" />
@@ -560,7 +559,7 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
 
     {fogLand && (
       <g clipPath="url(#land)" pointerEvents="none" className="fog-layer">
-        <path d={fogLand} fill="url(#fog)" opacity={0.36} filter="url(#fog-soft)" />
+        <path d={fogLand} fill="url(#fog)" fillRule="evenodd" opacity={0.36} filter="url(#fog-soft)" />
       </g>
     )}
 
