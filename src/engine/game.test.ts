@@ -221,6 +221,7 @@ describe('victory', () => {
 
 /** A random but legal player, used to check that full games always finish. */
 export function randomAction(s: GameState, rnd: () => number): Action {
+  if (s.decision) return { type: 'decide', option: rnd() < 0.5 ? 0 : 1 };
   if (s.pending) {
     const targets = attackTargets(s, s.pending.unitIds).filter((t) => logisticsCost(s.active, t) <= s.logistics);
     if (targets.length && rnd() < 0.7) {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUnit, type Placement } from '../data/units';
 import { GRAPH } from '../engine/graph';
+import { EVENTS, RANDOM_EVENT_CHANCE } from '../engine/events';
 import {
   AIRDROP_RANGE,
   AIRFIELD_DROP_RANGE,
@@ -208,6 +209,23 @@ function HowToPlay() {
         </li>
         <li>From day 2, one Territorial Defence brigade forms each dawn in the next listed city Ukraine still holds.</li>
       </ul>
+      <h3>Events</h3>
+      <ul>
+        <li>
+          Events pop up at dawn (they can be switched off when starting a new game). Historical events happen on their day,
+          some only if the situation matches history (Kherson must have fallen for “Kherson falls”).
+        </li>
+        <li>
+          From day 2, each dawn has a {Math.round(RANDOM_EVENT_CHANCE * 100)}% chance of one random event, the fortunes of war:
+          drone and missile strikes, fuel shortages, partisans, jamming and more. Each happens at most once a game, and about
+          as many help Russia as help Ukraine.
+        </li>
+        <li>
+          Some events are decisions: the side named picks one of two options before anyone acts that day. Decisions cannot be
+          undone. Lasting effects are listed under the weather in the left panel.
+        </li>
+      </ul>
+      <EventList />
       <h3>Controls</h3>
       <ul>
         <li>Scroll to zoom, drag to pan, ⤢ shows the whole map.</li>
@@ -409,5 +427,37 @@ function Key() {
       </ul>
       <p className="hint">Background geography: Natural Earth (public domain).</p>
     </>
+  );
+}
+
+/** Every event in the game, historical by day, then the random ones. */
+function EventList() {
+  const historical = EVENTS.filter((e) => e.kind === 'historical');
+  const random = EVENTS.filter((e) => e.kind === 'random');
+  return (
+    <details>
+      <summary>All events</summary>
+      <table className="oob">
+        <tbody>
+          {historical.map((e) => (
+            <tr key={e.id}>
+              <td>Day {e.day}</td>
+              <td>
+                <b>{e.title}</b>
+                {e.decision ? ` (${e.decision.side === 'RU' ? 'Russian' : 'Ukrainian'} decision)` : ''}
+              </td>
+            </tr>
+          ))}
+          {random.map((e) => (
+            <tr key={e.id}>
+              <td>Random</td>
+              <td>
+                <b>{e.title}</b> (helps {e.favours === 'RU' ? 'Russia' : 'Ukraine'})
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }

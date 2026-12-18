@@ -1,6 +1,7 @@
 // The rules engine: state in, action in, new state out. No UI code here.
 import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUnit } from '../data/units';
 import { GRAPH } from './graph';
+import { decide, eventColumnShift, fireDawnEvents, noAirSupport } from './events';
 import { nextRandom, rollD6 } from './rng';
 import {
   AIRDROP_RANGE,
@@ -84,9 +85,14 @@ export function newGame(seed = Date.now() % 2147483647, options: GameOptions = D
     nextUnitNumber: units.length + 1,
     winner: null,
     winReason: null,
+    events: [],
+    decision: null,
+    modifiers: [],
+    eventRng: (seed ^ 0x5bd1e995) >>> 0,
   };
   log(state, `— Day 1, ${DATES[0]} — The invasion begins. ${WEATHER_INFO.clear.label}.`, { kind: 'day' });
   setDailyActions(state);
+  fireDawnEvents(state);
   return state;
 }
 
@@ -503,9 +509,15 @@ export function previewCombat(state: GameState, unitIds: string[], target: strin
   const ratio = defence > 0 ? attack / defence : 99;
   let column = oddsColumn(ratio);
   if (side === 'RU' && state.weather === 'clear') {
-    column++;
-    modifiers.push('Air support: +1 column');
+    if (noAirSupport(state)) modifiers.push('Air defence ambush: no air support');
+    else {
+      column++;
+      modifiers.push('Air support: +1 column');
+    }
   }
+  const shift = eventColumnShift(state, side, from, target);
+  column += shift.columns;
+  modifiers.push(...shift.labels);
   if (defenders.some((d) => d.dugIn)) {
     column--;
     modifiers.push('Defenders dug in: −1 column');
@@ -637,7 +649,13 @@ export function applyAction(prev: GameState, action: Action): GameState {
   state.lastCombat = null;
   const side = state.active;
 
+  if (state.decision && action.type !== 'decide') throw new Error('Answer the event first.');
   switch (action.type) {
+    case 'decide': {
+      decide(state, action.option);
+      // A decision is not an action: the turn order carries on as it was.
+      return state;
+    }
     case 'move': {
       assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, action.unitIds));
       const paths = reachableNodes(state, action.unitIds);
@@ -824,7 +842,7 @@ function d6(state: GameState): number {
 }
 
 /** Remove steps, spread over the stack, biggest unit first. Returns units destroyed. */
-function inflictLosses(state: GameState, units: Unit[], steps: number, record?: CombatStep[]): number {
+export function inflictLosses(state: GameState, units: Unit[], steps: number, record?: CombatStep[]): number {
   let destroyed = 0;
   for (let i = 0; i < steps; i++) {
     const alive = units.filter((u) => u.steps > 0);
@@ -1174,6 +1192,15 @@ function dawn(state: GameState) {
   }
 
   // Territorial Defence mobilisation.
+  const td = spawnTerritorial(state);
+  if (td) sideLog(state, 'UA', td.node, `Mobilisation: ${td.name} forms in ${GRAPH.node(td.node).name}.`);
+
+  setDailyActions(state);
+  fireDawnEvents(state);
+}
+
+/** The next Territorial Defence brigade forms in the first listed city Ukraine holds with room. */
+export function spawnTerritorial(state: GameState): { name: string; node: string } | null {
   for (let i = state.tdSpawned; i < TERRITORIAL_DEFENCE.length; i++) {
     const td = TERRITORIAL_DEFENCE[i];
     if (state.control[td.node] === 'UA' && unitsAt(state, td.node, 'UA').length < STACK_LIMIT && !enemyAt(state, td.node, 'UA')) {
@@ -1184,13 +1211,11 @@ function dawn(state: GameState) {
           unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS },
         }),
       );
-      sideLog(state, 'UA', td.node, `Mobilisation: ${td.name} forms in ${GRAPH.node(td.node).name}.`);
       state.tdSpawned = i + 1;
-      break;
+      return { name: td.name, node: td.node };
     }
   }
-
-  setDailyActions(state);
+  return null;
 }
 
 const canPlace = (state: GameState, node: string, side: Side) =>
