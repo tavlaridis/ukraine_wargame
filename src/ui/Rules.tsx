@@ -24,7 +24,7 @@ import {
   WESTERN_AID_DAY,
 } from '../engine/rules';
 import type { Side, Unit } from '../engine/types';
-import { COUNTER_H, COUNTER_W, Counter, TypeSymbol } from './Counter';
+import { COUNTER_H, COUNTER_W, Counter, HP_BAR_H, TypeSymbol } from './Counter';
 import { EDGE_STYLE } from './MapView';
 
 type Tab = 'rules' | 'oob' | 'reinforcements' | 'key';
@@ -228,7 +228,7 @@ const unitFor = (p: Placement, i: number): Unit => makeUnit(`oob${i}`, p);
 
 function MiniCounter({ unit }: { unit: Unit }) {
   return (
-    <svg width={COUNTER_W + 2} height={COUNTER_H + 2} className="mini-counter">
+    <svg width={COUNTER_W + 2} height={COUNTER_H + HP_BAR_H + 2} className="mini-counter">
       <Counter unit={unit} x={1} y={1} />
     </svg>
   );
@@ -347,7 +347,7 @@ function Key() {
       <h2>Map and counter key</h2>
       <h3>Counters</h3>
       <div className="key-counter">
-        <svg width={COUNTER_W * 3 + 4} height={COUNTER_H * 3 + 4}>
+        <svg width={COUNTER_W * 3 + 4} height={(COUNTER_H + HP_BAR_H) * 3 + 4}>
           <g transform="scale(3)">
             <Counter unit={sample} x={0.5} y={0.5} />
           </g>
@@ -357,7 +357,7 @@ function Key() {
           <li>Top middle: unit type (NATO-style symbol).</li>
           <li>Middle: short name. A gold bar along the top means dug in.</li>
           <li>Right edge, top to bottom: attack, defence and movement points (A-D-MP). Attack and defence shrink as the unit loses steps, and attack halves when it is tired; a lowered value is printed in red on a white box.</li>
-          <li>Bottom: strength steps (hit points); hollow boxes are losses. At none left the unit is destroyed.</li>
+          <li>Hanging off the bottom: hit points (strength steps), one segment each; grey segments are losses. The bar is green when healthy, orange when worn and red when nearly destroyed. At none left the unit is destroyed.</li>
           <li>Hover a counter for its full name, status and exact strength.</li>
         </ul>
       </div>

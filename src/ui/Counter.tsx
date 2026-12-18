@@ -2,7 +2,16 @@ import { memo } from 'react';
 import type { Badge, Side, Unit } from '../engine/types';
 
 export const COUNTER_W = 54;
-export const COUNTER_H = 36;
+/** Height of the card itself. */
+export const COUNTER_H = 30;
+/** The hit-point bar hangs this far below the card. */
+export const HP_BAR_H = 6;
+
+/** Hit-point colours, the same as the HP meter in the tooltip and unit panel. */
+export function hpColour(steps: number, max: number): string {
+  const f = steps / max;
+  return f > 0.6 ? '#2e7d32' : f > 0.3 ? '#ef6c00' : '#c62828';
+}
 
 export const SIDE_COLOURS = {
   RU: { fill: '#9e3b2f', edge: '#5c1d16', text: '#fbeee6' },
@@ -197,7 +206,7 @@ export function currentStats(unit: Unit) {
 }
 
 const STAT_X = 41; // left edge of the A-D-MP column
-const PIP_Y = COUNTER_H - 6; // top of the strength row along the bottom
+const NAME_Y = COUNTER_H - 4; // baseline of the short name
 
 /** Memoised: a unit only changes when an action is played, not on hover. */
 export const Counter = memo(function Counter({
@@ -227,10 +236,27 @@ export const Counter = memo(function Counter({
     [cur.mp, unit.mp],
   ];
   const labelW = STAT_X - 4;
-  const pipGap = 1.5;
-  const pipW = (COUNTER_W - 6 - pipGap * (unit.maxSteps - 1)) / unit.maxSteps;
+  const pipGap = 1;
+  const pipW = (COUNTER_W - 2 - pipGap * (unit.maxSteps - 1)) / unit.maxSteps;
+  const hp = hpColour(unit.steps, unit.maxSteps);
   return (
     <g {...place} opacity={faded ? 0.55 : 1} data-unit={unit.id}>
+      {/* hit points: a bar hanging off the bottom of the card, one segment per step, coloured by how much is left */}
+      <path
+        d={`M 0 ${COUNTER_H - 3} H ${COUNTER_W} V ${COUNTER_H + HP_BAR_H - 2} Q ${COUNTER_W} ${COUNTER_H + HP_BAR_H} ${COUNTER_W - 2} ${COUNTER_H + HP_BAR_H} H 2 Q 0 ${COUNTER_H + HP_BAR_H} 0 ${COUNTER_H + HP_BAR_H - 2} Z`}
+        fill="#1d1d1b"
+      />
+      {Array.from({ length: unit.maxSteps }, (_, i) => (
+        <rect
+          key={`s${i}`}
+          x={1 + i * (pipW + pipGap)}
+          y={COUNTER_H + 0.8}
+          width={pipW}
+          height={HP_BAR_H - 1.8}
+          rx={0.8}
+          fill={i < unit.steps ? hp : '#4a4a46'}
+        />
+      ))}
       <rect
         width={COUNTER_W}
         height={COUNTER_H}
@@ -244,7 +270,7 @@ export const Counter = memo(function Counter({
       <TypeSymbol unit={unit} x={18} y={4.5} w={17} h={10} stroke={c.text} />
       <text
         x={2 + labelW / 2}
-        y={PIP_Y - 3}
+        y={NAME_Y}
         fontSize={7}
         textAnchor="middle"
         fill={c.text}
@@ -254,7 +280,7 @@ export const Counter = memo(function Counter({
         {unit.short}
       </text>
       {/* attack, defence, movement: top to bottom down the right edge */}
-      <line x1={STAT_X - 1.5} y1={3} x2={STAT_X - 1.5} y2={PIP_Y - 1.5} stroke={c.text} strokeOpacity={0.45} strokeWidth={0.6} />
+      <line x1={STAT_X - 1.5} y1={3} x2={STAT_X - 1.5} y2={COUNTER_H - 3} stroke={c.text} strokeOpacity={0.45} strokeWidth={0.6} />
       {stats.map(([v, full], i) => {
         const cx = (STAT_X + COUNTER_W - 1) / 2;
         const low = v < full; // weakened by losses or tiredness: printed reversed, on a light chip
@@ -267,20 +293,6 @@ export const Counter = memo(function Counter({
           </g>
         );
       })}
-      {/* strength steps (hit points) along the bottom: filled = left, hollow = lost */}
-      {Array.from({ length: unit.maxSteps }, (_, i) => (
-        <rect
-          key={`s${i}`}
-          x={3 + i * (pipW + pipGap)}
-          y={PIP_Y}
-          width={pipW}
-          height={3.6}
-          rx={0.8}
-          fill={i < unit.steps ? c.text : 'none'}
-          stroke={c.text}
-          strokeWidth={0.6}
-        />
-      ))}
     </g>
   );
 });

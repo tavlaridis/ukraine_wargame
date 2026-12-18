@@ -77,8 +77,8 @@ const STEPS: Step[] = [
           infantry) and its short name. Red is Russia, blue is Ukraine.
         </p>
         <p>
-          Down the right edge are its attack, defence and movement points (A-D-MP), and along the bottom its strength steps: hollow
-          boxes are losses. Attack and defence shrink with losses, and attack halves when the unit is tired from attacking; a weakened
+          Down the right edge are its attack, defence and movement points (A-D-MP), and hanging off the bottom its hit points (strength
+          steps): green when healthy, orange when worn, red when nearly gone, with grey segments for losses. Attack and defence shrink with losses, and attack halves when the unit is tired from attacking; a weakened
           value is printed in red on a white box. A gold bar along the top means the unit is dug in. Hover any counter for its full
           details.
         </p>
