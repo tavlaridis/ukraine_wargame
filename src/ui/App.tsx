@@ -440,6 +440,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <div className="tip-cards">
             {shown.map((u, i) => {
               const alert = !supplied[u.side].has(u.node) ? 'Out of supply' : !homeSupplied[u.side].has(u.node) ? 'Encircled' : null;
+              const status = u.dugIn ? 'Dug in' : u.digInDay !== undefined ? 'Digging in' : null;
               return (
                 <div key={u.id} className="tip-card" style={{ animationDelay: `${i * 50}ms` }}>
                   <svg
@@ -450,6 +451,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
                     <Counter unit={u} x={0} y={0} />
                   </svg>
                   <div className="tip-card-name">{u.name}</div>
+                  {status && <div className="tip-card-status">{status}</div>}
                   {alert && <div className="tip-card-alert">{alert}</div>}
                 </div>
               );

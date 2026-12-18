@@ -79,8 +79,8 @@ const STEPS: Step[] = [
         <p>
           Down the right edge are its attack, defence and movement points (A-D-MP), and hanging off the bottom its hit points
           (strength steps): green when healthy, orange when worn, red when nearly gone, with grey segments for losses. Attack and
-          defence shrink with losses, and attack halves when the unit is tired from attacking. A gold bar along the top means the unit
-          is dug in. Hover a stack to lay its cards out side by side.
+          defence shrink with losses, and attack halves when the unit is tired from attacking.
+          Hover a stack to lay its cards out side by side, with each unit's name and whether it is dug in or encircled.
         </p>
       </>
     ),

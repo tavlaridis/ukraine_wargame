@@ -247,6 +247,7 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .tip-card { width: min-content; animation: card-out 0.18s ease-out backwards; }
 .tip-card svg { display: block; filter: drop-shadow(0 2px 3px #0004); }
 .tip-card-name { font-size: 11px; line-height: 1.2; color: #3a2f1c; margin-top: 3px; text-align: center; }
+.tip-card-status { font-size: 10px; font-weight: 700; color: #8a6d00; text-align: center; text-transform: uppercase; }
 .tip-card-alert { font-size: 10px; font-weight: 700; color: #c62828; text-align: center; text-transform: uppercase; }
 @keyframes card-out { from { opacity: 0; transform: translateX(-14px) scale(0.92); } }
 .tip-unit .swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }

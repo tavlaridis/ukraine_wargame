@@ -26,7 +26,6 @@ export function TypeSymbol({
   w,
   h,
   stroke,
-  frame = true,
 }: {
   unit: Unit;
   x: number;
@@ -34,8 +33,6 @@ export function TypeSymbol({
   w: number;
   h: number;
   stroke: string;
-  /** Draw the NATO frame around the symbol; the map counters leave it off. */
-  frame?: boolean;
 }) {
   const cx = x + w / 2;
   const cy = y + h / 2;
@@ -104,7 +101,7 @@ export function TypeSymbol({
   }
   return (
     <g>
-      {frame && <rect x={x} y={y} width={w} height={h} fill="none" stroke={stroke} strokeWidth={1} />}
+      <rect x={x} y={y} width={w} height={h} fill="none" stroke={stroke} strokeWidth={1} />
       {inner}
     </g>
   );
@@ -276,12 +273,10 @@ export const Counter = memo(function Counter({
         stroke={selected ? '#fff' : c.edge}
         strokeWidth={selected ? 2.5 : 1.2}
       />
-      {unit.dugIn && <rect x={1.5} y={1.2} width={STAT_X - 3} height={1.8} fill="#e0b83a" />}
-      {/* just the two symbols: formation insignia and unit type; the name is in the hover tooltip */}
+      {/* just the two symbols: formation insignia and unit type; name and status are in the hover tooltip */}
       {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={(COUNTER_H - 15) / 2} s={15} />}
-      <TypeSymbol unit={unit} x={21} y={(COUNTER_H - 13) / 2} w={17} h={13} stroke={c.text} frame={false} />
+      <TypeSymbol unit={unit} x={21} y={(COUNTER_H - 13) / 2} w={17} h={13} stroke={c.text} />
       {/* attack, defence, movement: top to bottom down the right edge */}
-      <line x1={STAT_X - 1.5} y1={3} x2={STAT_X - 1.5} y2={COUNTER_H - 3} stroke={c.text} strokeOpacity={0.45} strokeWidth={0.6} />
       {stats.map((v, i) => (
         <text
           key={i}
