@@ -13,6 +13,10 @@ interface Props {
   selectedNode: string | null;
   selectedUnits: string[];
   moveTargets: Set<string>;
+  /** Movement points each move target costs, shown as a badge under it. */
+  moveCosts?: Map<string, number>;
+  /** The route to the move target under the pointer, drawn on the map. */
+  moveRoute?: string[] | null;
   attackTargets: Set<string>;
   dropTargets: Set<string>;
   onNodeClick: (id: string) => void;
@@ -70,6 +74,8 @@ export function Board({
   selectedNode,
   selectedUnits,
   moveTargets,
+  moveCosts,
+  moveRoute,
   attackTargets,
   dropTargets,
   onNodeClick,
@@ -127,6 +133,19 @@ export function Board({
               <circle key={`hl-${n.id}`} cx={n.x} cy={n.y} r={22} fill={hl} fillOpacity={0.18} stroke={hl} strokeWidth={3} className="pulse" />
             ) : null;
           })}
+          {moveRoute && moveRoute.length > 1 && (
+            <polyline
+              points={moveRoute.map((id) => `${GRAPH.node(id).x},${GRAPH.node(id).y}`).join(' ')}
+              fill="none"
+              stroke="#1b5e20"
+              strokeWidth={5}
+              strokeDasharray="10 7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity={0.8}
+              pointerEvents="none"
+            />
+          )}
           {highlightNode && <ArrivalMarker node={highlightNode} />}
           {flashes.map((f) => {
             const n = GRAPH.node(f.node);
@@ -154,6 +173,18 @@ export function Board({
           faded={unit.acted && unit.side === state.active}
         />
       ))}
+      {moveCosts &&
+        [...moveCosts].map(([id, cost]) => {
+          const n = GRAPH.node(id);
+          return (
+            <g key={`mp-${id}`} className="mp-badge" pointerEvents="none" transform={`translate(${n.x + 36},${n.y})`}>
+              <rect x={-17} y={-9} width={34} height={18} rx={9} />
+              <text y={4.5} textAnchor="middle">
+                {cost} MP
+              </text>
+            </g>
+          );
+        })}
       {burst && (
         <CombatBurst
           key={`boom-${burst.key}`}

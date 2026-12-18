@@ -305,3 +305,13 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 @media (prefers-reduced-motion: reduce) {
   .battle-overlay, .bunit.hit svg, .bstep, .bdie.tumbling, .bdie.landed { animation: none !important; }
 }
+
+/* Movement cost badges under green move targets, and the route tooltip. */
+.mp-badge rect { fill: #1b5e20; stroke: #fff; stroke-width: 1.5; }
+.mp-badge text { fill: #fff; font: bold 11px system-ui, sans-serif; }
+.hover-tip .move-plan { border-top: 1px solid #c8e6c9; margin-top: 5px; padding-top: 4px; }
+.hover-tip .move-plan .total { color: #1b5e20; font-weight: bold; }
+.hover-tip .move-leg { display: flex; justify-content: space-between; gap: 8px; }
+.hover-tip .move-leg .why { color: #b26a00; }
+.hover-tip .move-warn { color: #c62828; margin-top: 2px; }
+.hover-tip .move-stop { color: #6d4c41; font-style: italic; margin-top: 2px; }
