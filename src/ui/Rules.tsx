@@ -183,7 +183,7 @@ function HowToPlay() {
       <h3>Fog of war</h3>
       <ul>
         <li>
-          You always see where enemy stacks are, but you can only identify units next to your own; others show as “?”. Russia sees
+          You always see where enemy stacks are, but you can only identify units on land you hold or next to your own units; others show as “?”. Russia sees
           everything on day 1, and in clear weather its air reconnaissance sees {RU_AIR_RECON_RANGE} roads out.
         </li>
         <li>The war diary only shows the enemy moves you could see. After the game, the replay shows everything.</li>
