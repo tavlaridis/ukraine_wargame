@@ -33,8 +33,12 @@ import { BattleScreen } from './BattleScreen';
 import { ActiveEffects, EventPopup } from './EventPopup';
 import { Board } from './Board';
 import type { ScreenPoint } from './MapView';
-import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
+import { BadgeIcon, COUNTER_H, COUNTER_W, Counter, HP_BAR_H, SIDE_COLOURS, TypeSymbol } from './Counter';
+
+/** How much larger than on the map the unit cards in the hover tooltip are drawn. */
+const CARD_SCALE = 1.7;
 import { Editor } from './Editor';
+import { EndReport } from './EndReport';
 import { ReinforcementTicker } from './ReinforcementTicker';
 import { TimeWheel } from './TimeWheel';
 import { WeatherBadge, WeatherCard, WeatherIcon, WeatherSky } from './Weather';
@@ -128,6 +132,14 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [replaying, setReplaying] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  // Open the end-of-game report when the war is decided (after the last battle screen closes).
+  const wasOver = useRef(!!state.winner);
+  useEffect(() => {
+    if (state.winner && !wasOver.current) setShowReport(true);
+    if (!state.winner) setShowReport(false);
+    wasOver.current = !!state.winner;
+  }, [state.winner]);
   const [muted, setMutedState] = useState(isMuted());
   const [tutorial, setTutorial] = useState(false);
   // The new-game dialog; 'welcome' is the first visit, which also offers the tutorial.
@@ -433,25 +445,40 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const hidden = seen && !seen.has(hover);
     const shown = hidden ? all.filter((u) => u.side === viewer) : all;
     const unknown = all.length - shown.length;
-    const W = 220;
-    const left = Math.min(Math.max(p.left + Math.max(22 * p.scale, 16), 8), p.width - W - 8);
-    const top = Math.min(Math.max(p.top - 20, 8), p.height - (hoverPlan ? 140 + 18 * hoverPlan.legs.length + 50 : 140));
+    // Card row plus the tooltip's padding (2 × 10) and border (2 × 2).
+    const W = Math.max(220, shown.length * (COUNTER_W + 3) * CARD_SCALE + (shown.length - 1) * 8 + 24);
+    const left = Math.min(Math.max(p.left + Math.max(30 * p.scale, 16), 8), p.width - W - 8);
+    const tall = 40 + (shown.length ? (COUNTER_H + HP_BAR_H) * CARD_SCALE + 50 : 20) + (unknown ? 18 : 0) + (hoverPlan ? 18 * hoverPlan.legs.length + 50 : 0);
+    const top = Math.min(Math.max(p.top - 20, 8), p.height - tall - 8);
     return (
       <div className="unit-tip hover-tip" style={{ left, top, width: W }}>
         <h3>
           {n.name} <span className="owner" style={{ color: SIDE_COLOURS[state.control[hover]].fill }}>({sideName(state.control[hover])})</span>
         </h3>
         {shown.length === 0 && unknown === 0 && <div className="hint">No units</div>}
-        {shown.map((u) => (
-          <div key={u.id} className="tip-unit">
-            <span className="swatch" style={{ background: SIDE_COLOURS[u.side].fill }} />
-            {u.short}
-            <span className="tip-hp">
-              {u.steps}/{u.maxSteps}
-              {u.dugIn ? ' · dug in' : u.digInDay !== undefined ? ' · digging' : ''}
-            </span>
+        {shown.length > 0 && (
+          <div className="tip-cards">
+            {shown.map((u, i) => {
+              const alert = !supplied[u.side].has(u.node) ? 'Out of supply' : !homeSupplied[u.side].has(u.node) ? 'Encircled' : null;
+              const status = u.dugIn ? 'Dug in' : u.digInDay !== undefined ? 'Digging in' : null;
+              return (
+                <div key={u.id} className="tip-card" style={{ animationDelay: `${i * 50}ms` }}>
+                  <svg
+                    viewBox={`-1.5 -1.5 ${COUNTER_W + 3} ${COUNTER_H + HP_BAR_H + 3}`}
+                    width={(COUNTER_W + 3) * CARD_SCALE}
+                    height={(COUNTER_H + HP_BAR_H + 3) * CARD_SCALE}
+                  >
+                    <Counter unit={u} x={0} y={0} />
+                  </svg>
+                  <div className="tip-card-name">{u.name}</div>
+                  <div className="tip-card-mp">Moves {u.mp} MP</div>
+                  {status && <div className="tip-card-status">{status}</div>}
+                  {alert && <div className="tip-card-alert">{alert}</div>}
+                </div>
+              );
+            })}
           </div>
-        ))}
+        )}
         {unknown > 0 && <div className="hint">{unknown === 1 ? 'An enemy unit' : `${unknown} enemy units`} out of sight</div>}
         {hoverPlan && <MovePlanTip plan={hoverPlan} pursuitDice={pursuitDice} weather={state.weather} />}
       </div>
@@ -763,6 +790,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
             <h2>{sideName(state.winner)} wins</h2>
             <p>{state.winReason}</p>
             <div className="buttons center">
+              <button onClick={() => setShowReport(true)}>Show the report</button>
               <button onClick={() => setReplaying(true)} disabled={!!state.noReplay} title={state.noReplay ? 'Saved before replays were recorded' : ''}>
                 Watch the replay
               </button>
@@ -878,6 +906,20 @@ function Game({ openEditor }: { openEditor: () => void }) {
             <button>Continue</button>
           </div>
         </div>
+      )}
+      {showReport && state.winner && !battle && (
+        <EndReport
+          state={state}
+          onReplay={() => {
+            setShowReport(false);
+            setReplaying(true);
+          }}
+          onNewGame={() => {
+            setShowReport(false);
+            setSetup('new');
+          }}
+          onClose={() => setShowReport(false)}
+        />
       )}
       {showRules && <Rules onClose={() => setShowRules(false)} />}
       {setup && (
