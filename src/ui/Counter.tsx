@@ -221,6 +221,8 @@ export function currentStats(unit: Unit) {
 
 /** The NATO symbol is drawn at its usual 17 × 11 and scaled up to fill the card. */
 const SYMBOL_SCALE = 1.6;
+/** Width of the left column holding the insignia and attack-defence. */
+const LEFT_COL = 15;
 
 /** Memoised: a unit only changes when an action is played, not on hover. */
 export const Counter = memo(function Counter({
@@ -273,21 +275,26 @@ export const Counter = memo(function Counter({
         stroke={selected ? '#fff' : c.edge}
         strokeWidth={selected ? 2.5 : 1.2}
       />
-      {/* insignia top left, attack-defence top right, and the unit type large in the middle;
-          name, movement and status are in the hover tooltip */}
+      {/* left column: insignia, then attack over defence; the unit type is centred in the rest.
+          Name, movement and status are in the hover tooltip. */}
       {unit.badge && <BadgeIcon badge={unit.badge} x={2.5} y={2.5} s={11} />}
-      <text
-        x={COUNTER_W - 3}
-        y={10.5}
-        fontSize={9}
-        textAnchor="end"
-        fontWeight={800}
-        fill={c.text}
-        fontFamily="system-ui, sans-serif"
+      {[cur.attack, cur.defence].map((v, i) => (
+        <text
+          key={i}
+          x={8}
+          y={22 + i * 9}
+          fontSize={9}
+          textAnchor="middle"
+          fontWeight={800}
+          fill={c.text}
+          fontFamily="system-ui, sans-serif"
+        >
+          {v}
+        </text>
+      ))}
+      <g
+        transform={`translate(${LEFT_COL + (COUNTER_W - LEFT_COL - 17 * SYMBOL_SCALE) / 2},${(COUNTER_H - 11 * SYMBOL_SCALE) / 2}) scale(${SYMBOL_SCALE})`}
       >
-        {cur.attack}-{cur.defence}
-      </text>
-      <g transform={`translate(${(COUNTER_W - 17 * SYMBOL_SCALE) / 2},${COUNTER_H - 11 * SYMBOL_SCALE - 2.5}) scale(${SYMBOL_SCALE})`}>
         <TypeSymbol unit={unit} x={0} y={0} w={17} h={11} stroke={c.text} />
       </g>
     </g>
