@@ -426,7 +426,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const hidden = seen && !seen.has(hover);
     const shown = hidden ? all.filter((u) => u.side === viewer) : all;
     const unknown = all.length - shown.length;
-    const W = Math.max(220, shown.length * ((COUNTER_W + 3) * CARD_SCALE + 8) + 20);
+    // Card row plus the tooltip's padding (2 × 10) and border (2 × 2).
+    const W = Math.max(220, shown.length * (COUNTER_W + 3) * CARD_SCALE + (shown.length - 1) * 8 + 24);
     const left = Math.min(Math.max(p.left + Math.max(30 * p.scale, 16), 8), p.width - W - 8);
     const tall = 40 + (shown.length ? (COUNTER_H + HP_BAR_H) * CARD_SCALE + 50 : 20) + (unknown ? 18 : 0) + (hoverPlan ? 18 * hoverPlan.legs.length + 50 : 0);
     const top = Math.min(Math.max(p.top - 20, 8), p.height - tall - 8);
