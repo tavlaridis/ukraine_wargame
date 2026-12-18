@@ -357,3 +357,34 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .hover-tip .move-leg .why { color: #b26a00; }
 .hover-tip .move-warn { color: #c62828; margin-top: 2px; }
 .hover-tip .move-stop { color: #6d4c41; font-style: italic; margin-top: 2px; }
+
+/* End-of-game report */
+.report { width: min(860px, 96vw); }
+.rbanner { text-align: center; border-radius: 8px; padding: 12px 16px; }
+.rbanner h2 { font: 700 30px Georgia, serif; margin: 4px 0; }
+.rbanner p { margin: 0; }
+.rbanner .small { color: inherit; opacity: 0.85; }
+.rcenter { text-align: center; }
+.rscores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rlines { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rlines td { padding: 4px 10px; border-top: 1px solid #efe3c6; }
+.rlines td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.rcharts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rchart { margin: 0; position: relative; background: #fffaf0; border: 1px solid #e3d6b8; border-radius: 8px; padding: 8px 10px 4px; }
+.rchart figcaption { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+.rchart svg { display: block; }
+.rtick { font-size: 9px; fill: #6b5d43; font-variant-numeric: tabular-nums; }
+.rlabel { font-size: 10px; fill: #2b2a26; font-weight: 700; }
+.rtip { position: absolute; top: 28px; transform: translateX(-50%); background: #2b2a26; color: #fff; font-size: 12px; padding: 5px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; z-index: 1; }
+.rswatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: baseline; }
+.rtally { border-collapse: collapse; font-size: 13px; width: 100%; }
+.rtally th, .rtally td { padding: 4px 10px; border-bottom: 1px solid #e3d6b8; text-align: right; font-variant-numeric: tabular-nums; }
+.rtally th:first-child, .rtally td:first-child { text-align: left; }
+.rcols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.rcols h3 { font-size: 14px; margin: 0 0 6px; }
+.revents { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; font-size: 13px; }
+.revents li { padding: 3px 0; border-bottom: 1px solid #efe3c6; }
+.rday { display: inline-block; width: 54px; color: #6b5d43; font-size: 12px; }
+.rhonours { list-style: none; margin: 2px 0 10px; padding: 0; }
+.rhonour { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+@media (max-width: 640px) { .rscores, .rcharts, .rcols { grid-template-columns: 1fr; } }

@@ -37,6 +37,7 @@ import { BadgeIcon, COUNTER_H, COUNTER_W, Counter, HP_BAR_H, SIDE_COLOURS, TypeS
 /** How much larger than on the map the unit cards in the hover tooltip are drawn. */
 const CARD_SCALE = 1.7;
 import { Editor } from './Editor';
+import { EndReport } from './EndReport';
 import { ReinforcementTicker } from './ReinforcementTicker';
 import { TimeWheel } from './TimeWheel';
 import { WeatherBadge, WeatherCard, WeatherIcon, WeatherSky } from './Weather';
@@ -130,6 +131,14 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [replaying, setReplaying] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  // Open the end-of-game report when the war is decided (after the last battle screen closes).
+  const wasOver = useRef(!!state.winner);
+  useEffect(() => {
+    if (state.winner && !wasOver.current) setShowReport(true);
+    if (!state.winner) setShowReport(false);
+    wasOver.current = !!state.winner;
+  }, [state.winner]);
   const [muted, setMutedState] = useState(isMuted());
   const [tutorial, setTutorial] = useState(false);
   // The new-game dialog; 'welcome' is the first visit, which also offers the tutorial.
@@ -770,6 +779,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
             <h2>{sideName(state.winner)} wins</h2>
             <p>{state.winReason}</p>
             <div className="buttons center">
+              <button onClick={() => setShowReport(true)}>Show the report</button>
               <button onClick={() => setReplaying(true)} disabled={!!state.noReplay} title={state.noReplay ? 'Saved before replays were recorded' : ''}>
                 Watch the replay
               </button>
@@ -874,6 +884,20 @@ function Game({ openEditor }: { openEditor: () => void }) {
             <button>Continue</button>
           </div>
         </div>
+      )}
+      {showReport && state.winner && !battle && (
+        <EndReport
+          state={state}
+          onReplay={() => {
+            setShowReport(false);
+            setReplaying(true);
+          }}
+          onNewGame={() => {
+            setShowReport(false);
+            setSetup('new');
+          }}
+          onClose={() => setShowReport(false)}
+        />
       )}
       {showRules && <Rules onClose={() => setShowRules(false)} />}
       {setup && (
