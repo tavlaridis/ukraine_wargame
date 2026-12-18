@@ -173,7 +173,11 @@ function Game({ openEditor }: { openEditor: () => void }) {
   }, [state.day, state.winner, state.options.cpu]);
 
   useEffect(() => {
-    localStorage.setItem(SAVE_KEY, serialiseGame(state));
+    try {
+      localStorage.setItem(SAVE_KEY, serialiseGame(state));
+    } catch {
+      // Storage full or blocked (private browsing): play on without the autosave.
+    }
   }, [state]);
 
   function saveToFile() {
@@ -186,12 +190,17 @@ function Game({ openEditor }: { openEditor: () => void }) {
     if (!text) return;
     try {
       const loaded = deserialiseGame(text);
+      lastDay.current = loaded.day;
+      setTutorial(false);
       setState(loaded);
       setEventsShown(firstUnshown(loaded));
       setBattle(null);
       setUndoStack([]);
       setSelected([]);
       setSelectedNode(null);
+      setError(null);
+      setDropMode(false);
+      setRetreatMode(false);
       setHandoff(loaded.winner || loaded.options.cpu ? null : loaded.active);
       setNotice(`Loaded: day ${loaded.day}, ${sideName(loaded.active)} to act.`);
     } catch (e) {

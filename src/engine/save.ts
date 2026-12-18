@@ -53,6 +53,14 @@ function migrate(s: GameState): GameState {
   if (typeof old.logisticsDry !== 'boolean') s.logisticsDry = false;
   if (!Array.isArray(old.blownBridges)) s.blownBridges = [];
   if (typeof old.charges !== 'number') s.charges = DEMOLITION_CHARGES;
+  if (!Array.isArray(old.events)) {
+    // Saved before events existed: keep them off, so the rest of the war plays
+    // (and replays, for the end report) by the rules it started under.
+    if (s.options.events === undefined) s.options.events = false;
+    s.events = [];
+    s.decision = null;
+    s.modifiers = [];
+  }
   if (!Array.isArray(old.history)) {
     s.history = [];
     s.noReplay = true;
