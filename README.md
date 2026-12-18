@@ -5,7 +5,7 @@ in the style of *Battle of the Bulge*: simple chunky units with real formation
 names and insignia, a point-to-point road map, and an attacker racing the clock.
 Play against the computer (as either side) or with two players on one screen.
 
-![Day 1: the 47th Guards Tank Division, 6th Combined Arms Army and 11th Army Corps selected at Belgorod (unit tooltip on the map), with the odds of an attack on Kharkiv shown](docs/screenshot.png)
+![Day 1: the 47th Guards Tank Division, 6th Combined Arms Army and 11th Army Corps selected at Belgorod (units and orders in the right panel, move costs on the green targets), with the odds of an attack on Kharkiv shown](docs/screenshot.png)
 
 ## How to win
 
@@ -40,13 +40,26 @@ npm run dev      # open the printed localhost URL
   computer's difficulty (easy, normal, hard).
 - Each day starts with weather and initiative, which set how many actions each
   side gets. Sides alternate actions; the side with the initiative goes first.
-- The left panel shows the day, date, weather, initiative, actions and
-  objectives. Click a location to open it in the right panel: every unit there
-  with its strength, and the orders for them (group, dig in, retreat, air
-  assault, bridges). Untick any unit you want to leave behind. Click the
-  location again, or empty map, to close it. Hovering a location shows a short
-  summary. **Green** locations are move destinations and **red** ones are attack
-  targets. Hover a red one to see the odds and the six possible die results.
+  The wheel at the top of the map shows the hour as the day runs from dawn to
+  dusk.
+- The **left panel** shows the day, the weather card (today's effects and
+  tomorrow's odds), initiative, actions, Logistics and objectives, with **Pass**
+  and **Undo** below.
+- Click a location to open it in the **right panel**: every unit there with its
+  strength and supply, and the orders for them. Untick any unit you want to
+  leave behind. Click the location again, or empty map, to close it. Hovering a
+  location shows a short summary.
+- **Green** locations are move destinations, each marked with its cost in
+  movement points. Hover one to see the route and what each road costs
+  (highway 1, road 2, track or river crossing 3). **Red** locations are attack
+  targets: hover one to see the odds and the six possible die results. Battles
+  play out roll by roll on a battle screen.
+- A stack can split: move part of it, then send the rest somewhere else in the
+  same action, or press **Done, the rest stay**.
+- Orders: **Dig in** (free; dug in from dusk the next day if the units stay
+  put), **Retreat** one road (costs an action), air assault, and blowing or
+  bridging rivers. Any unit leaving a location next to the enemy draws a free
+  hit from each enemy location next door.
 - Scroll to zoom and drag to pan. **Rules & units** explains every rule and
   lists both orders of battle.
 - The game autosaves in the browser. **Save to file** and **Load file** keep a
@@ -54,21 +67,28 @@ npm run dev      # open the printed localhost URL
 
 ## Features
 
-- **Full map of Ukraine:** 103 locations joined by main and minor roads, with
-  rivers, bridges, coastline and oblast borders.
+- **Full map of Ukraine:** 103 locations joined by highways, roads and tracks,
+  drawn as winding atlas-style roads, with rivers, bridges, coastline and
+  oblast borders. Russian-held land is shaded red.
 - **Real orders of battle:** about 50 formations at the start, each with its own
   name and insignia, plus a scheduled stream of Ukrainian reinforcements and a
   Territorial Defence brigade each dawn. A ticker along the bottom of the map
   shows tomorrow's arrivals; hover a place name to find it on the map.
 - **Bulge-style systems:** weather, an initiative track that drifts towards
-  Ukraine, a Russian Logistics pool, supply lines, encirclement and sieges,
-  air assaults onto airfields, bridge demolition and pontoon repair, and
-  dug-in defenders.
-- **Fog of war:** you see enemy stacks, but only learn who is in them when your
-  units are close.
+  Ukraine, a Russian Logistics pool, supply lines, encirclement and sieges
+  (an encircled city supplies only its own garrison), air assaults onto
+  airfields, bridge demolition and pontoon repair, dug-in defenders, and free
+  hits on units pulling out of contact.
+- **Weather you can see:** a weather card with today's effects and tomorrow's
+  odds, a badge and tint on the map, and a time-of-day wheel.
+- **Battle screen:** every battle plays out roll by roll and waits for you to
+  continue.
+- **Fog of war:** enemy-held country out of sight is darkened and enemy stacks
+  show as **?** until your units are close. Your own territory is never fogged.
 - **Computer opponent** for either side, with three difficulty levels.
-- **Two side panels:** game state on the left, the selected location's units and
-  orders on the right, with a short hover summary on the map.
+- **Two side panels:** game state on the left; the selected location's units,
+  orders, the war diary and the menu on the right, with a short hover summary
+  on the map.
 - **Undo** for your own moves until the enemy acts (never for attacks).
 - **War diary and replay** of the whole game.
 - **Sound and animations** (synthesised in the browser; animations respect
@@ -102,4 +122,5 @@ BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
   - `units.ts` – order of battle, insignia, reinforcement schedule and Territorial Defence list.
   - `geography.json` – background coastlines, rivers, reservoirs and oblast borders,
     simplified from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
-- `src/ui/` – React + SVG board (`MapView` handles zoom/pan), side panel, rules page and map editor.
+- `src/ui/` – React + SVG board (`MapView` handles zoom/pan), side panels, battle screen, weather, time wheel,
+  reinforcement ticker, tutorial, rules page and map editor.
