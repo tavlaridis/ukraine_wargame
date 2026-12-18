@@ -46,11 +46,61 @@ export const DATES = [
   '3 Mar', '4 Mar', '5 Mar', '6 Mar', '7 Mar', '8 Mar', '9 Mar',
 ];
 
-export const WEATHER_INFO: Record<Weather, { label: string; actions: number; note: string }> = {
-  clear: { label: 'Clear, frozen ground', actions: 4, note: 'All roads open. Russian air support (+1 column).' },
-  overcast: { label: 'Overcast', actions: 3, note: 'No air support.' },
-  rain: { label: 'Rain / thaw', actions: 2, note: 'Minor roads closed to heavy units; roads cost +1.' },
-  mud: { label: 'Mud (rasputitsa)', actions: 2, note: 'Heavy units on highways only; off-highway attacks −1 column.' },
+/** One line of what a weather type does: good for the side noted (or both), or a hindrance. */
+export interface WeatherEffect {
+  text: string;
+  tone: 'good' | 'bad' | 'neutral';
+}
+
+export const WEATHER_INFO: Record<
+  Weather,
+  { label: string; short: string; actions: number; note: string; effects: WeatherEffect[] }
+> = {
+  clear: {
+    label: 'Clear, frozen ground',
+    short: 'Clear',
+    actions: 4,
+    note: 'All roads open. Russian air support (+1 column).',
+    effects: [
+      { text: 'Frozen ground: all roads at normal cost', tone: 'good' },
+      { text: 'Russian air support: +1 column on Russian attacks', tone: 'neutral' },
+      { text: `Russian air reconnaissance sees ${RU_AIR_RECON_RANGE} roads out`, tone: 'neutral' },
+      { text: 'Air assaults possible', tone: 'neutral' },
+    ],
+  },
+  overcast: {
+    label: 'Overcast',
+    short: 'Overcast',
+    actions: 3,
+    note: 'No air support.',
+    effects: [
+      { text: 'All roads at normal cost', tone: 'good' },
+      { text: 'No Russian air support or air reconnaissance', tone: 'bad' },
+      { text: 'Air assaults possible', tone: 'neutral' },
+    ],
+  },
+  rain: {
+    label: 'Rain / thaw',
+    short: 'Rain',
+    actions: 2,
+    note: 'Minor roads closed to heavy units; roads cost +1.',
+    effects: [
+      { text: 'Roads and river crossings cost +1 MP', tone: 'bad' },
+      { text: 'Minor roads closed to armour and mech', tone: 'bad' },
+      { text: 'No air support, reconnaissance or air assaults', tone: 'bad' },
+    ],
+  },
+  mud: {
+    label: 'Mud (rasputitsa)',
+    short: 'Mud',
+    actions: 2,
+    note: 'Heavy units on highways only; off-highway attacks −1 column.',
+    effects: [
+      { text: 'Armour and mech can move on highways only', tone: 'bad' },
+      { text: 'Attacks not along a highway: −1 column', tone: 'bad' },
+      { text: 'No air support, reconnaissance or air assaults', tone: 'bad' },
+    ],
+  },
 };
 
 /** Weather odds by period, as weights for [clear, overcast, rain, mud]. */
