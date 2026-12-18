@@ -34,6 +34,7 @@ import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 import { Editor } from './Editor';
 import { ReinforcementTicker } from './ReinforcementTicker';
 import { TimeWheel } from './TimeWheel';
+import { WeatherBadge, WeatherCard, WeatherIcon, WeatherSky } from './Weather';
 import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
 import { Rules } from './Rules';
@@ -657,7 +658,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
         {dayBanner && dayBanner === state.day && (
           <div className="day-banner" key={dayBanner}>
             <b>Day {state.day}</b>
-            {DATES[state.day - 1]} · {WEATHER_INFO[state.weather].label}
+            <span className="banner-wx">
+              <WeatherIcon weather={state.weather} size={22} /> {DATES[state.day - 1]} · {WEATHER_INFO[state.weather].label}
+            </span>
           </div>
         )}
         <Board
@@ -674,7 +677,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
           onBackgroundClick={onBackgroundClick}
           overlay={tooltip}
         />
+        <WeatherSky weather={state.weather} />
         <TimeWheel state={state} />
+        <WeatherBadge state={state} />
         {!state.winner && <ReinforcementTicker day={state.day} onHoverNode={setArrivalHover} />}
         {preview && hover && (
           <div className="odds-tip">
@@ -702,9 +707,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <div className="day">
             Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
           </div>
-          <div className="weather" title={WEATHER_INFO[state.weather].note}>
-            {WEATHER_INFO[state.weather].label} <span className="note">{WEATHER_INFO[state.weather].note}</span>
-          </div>
+          <WeatherCard state={state} />
           <InitiativeTrack value={state.initiative} />
           <div className="actions-row">
             {(['RU', 'UA'] as Side[]).map((s) => (
