@@ -12,6 +12,7 @@ import {
   objectiveStatus,
   other,
   previewCombat,
+  pursuersOf,
   reachableNodes,
   repairTargets,
   retreatTargets,
@@ -21,7 +22,7 @@ import {
   visibleNodes,
 } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { CRT, DATES, DIG_IN_DAYS, LAST_DAY, LOGISTICS_MAX, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { CRT, DATES, DIG_IN_DAYS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
 import type { Action, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
@@ -77,6 +78,10 @@ function soundsFor(before: GameState, action: Action, next: GameState) {
       }
       break;
     }
+  }
+  // Free hit on units leaving contact.
+  if ((action.type === 'move' || action.type === 'retreat') && next.lastCombat?.kind === 'retreat' && next.lastCombat.defenderLosses > 0) {
+    setTimeout(() => play('hit'), 300);
   }
   if (next.winner && !before.winner) {
     setTimeout(() => play(!human || next.winner === human ? 'victory' : 'defeat'), 900);
@@ -437,6 +442,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const readyHere = ownHere.filter((u) => !u.acted);
   const diggers = yourTurn && panelNode && !state.pending ? canDigIn(state, (selected.length ? selected : ownHere.map((u) => u.id))) : [];
   const canRetreat = yourTurn && !state.pending && !selectionOk && retreatTargets(state, selected).length > 0;
+  // Free hits the selected units would draw by leaving contact (move or retreat).
+  const selectedUnit = selected.length ? state.units.find((u) => u.id === selected[0]) : undefined;
+  const pursuitDice = yourTurn && !state.pending && !selectionOk && selectedUnit ? pursuersOf(state, selectedUnit.node, selectedUnit.side).length : 0;
   const groupMp = selected.length ? Math.min(...selected.map((id) => state.units.find((u) => u.id === id)?.mp ?? 0)) : 0;
 
   const unitPanel = (
@@ -573,6 +581,12 @@ function Game({ openEditor }: { openEditor: () => void }) {
                 ))}
               </div>
               {retreatMode && <p className="hint">Click an <span className="o">orange</span> location to pull back to.</p>}
+              {pursuitDice > 0 && !dropMode && (
+                <p className="hint">
+                  Leaving here draws {pursuitDice} free-hit {pursuitDice === 1 ? 'die' : 'dice'} from the enemy next door: each{' '}
+                  {PURSUIT_HIT_ROLL}+ costs a step.
+                </p>
+              )}
               {dropMode && <p className="hint">Click an <span className="o">orange</span> location for the air assault.</p>}
               {ownHere.some((u) => u.digInDay !== undefined) && (
                 <p className="hint">Digging in: dug in from dusk on day {Math.min(...ownHere.filter((u) => u.digInDay !== undefined).map((u) => u.digInDay! + DIG_IN_DAYS))}, if they stay put.</p>
@@ -718,7 +732,21 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </div>
         )}
 
-        {state.lastCombat && (
+        {state.lastCombat?.kind === 'retreat' && (
+          <section className="combat fresh" key={`combat-${state.history.length}`}>
+            <h3>Free hit at {GRAPH.node(state.lastCombat.target).name}</h3>
+            <div>
+              {sideName(state.lastCombat.attackerSide)} fires on the units pulling out, rolled{' '}
+              {(state.lastCombat.pursuitRolls ?? [state.lastCombat.roll]).map((r, i) => (
+                <span key={i} className="die roll">{r}</span>
+              ))}{' '}
+              ({state.lastCombat.column} hits)
+            </div>
+            <div>{state.lastCombat.defenderLosses ? `They lose ${state.lastCombat.defenderLosses} step${state.lastCombat.defenderLosses > 1 ? 's' : ''}.` : 'They get away cleanly.'}</div>
+          </section>
+        )}
+
+        {state.lastCombat && state.lastCombat.kind !== 'retreat' && (
           <section className="combat fresh" key={`combat-${state.history.length}`}>
             <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
             <div>

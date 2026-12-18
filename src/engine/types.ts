@@ -97,6 +97,8 @@ export interface Unit {
 export type Weather = 'clear' | 'overcast' | 'rain' | 'mud';
 
 export interface CombatReport {
+  /** 'attack' for a battle; 'retreat' for the free hits on units leaving contact. */
+  kind?: 'attack' | 'retreat';
   attackerSide: Side;
   target: string;
   from: string;
@@ -110,6 +112,8 @@ export interface CombatReport {
   captured: boolean;
   modifiers: string[];
   logisticsCost: number;
+  /** Retreat only: every pursuit die rolled, one per enemy location next to the one left. */
+  pursuitRolls?: number[];
 }
 
 export interface DayStats {

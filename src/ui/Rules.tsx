@@ -16,6 +16,7 @@ import {
   RU_AIR_RECON_RANGE,
   INITIATIVE_DRIFT_DAYS,
   LAST_DAY,
+  PURSUIT_HIT_ROLL,
   RU_SUPPLY_RANGE,
   STACK_LIMIT,
   WEATHER_INFO,
@@ -123,6 +124,12 @@ function HowToPlay() {
         <li>
           <b>Retreat:</b> units next to the enemy can pull back one road to a location their side holds. It costs an action, and
           weather and road type do not stop it (a blown bridge does).
+        </li>
+        <li>
+          <b>Free hit on units pulling out:</b> whenever units leave a location next to the enemy, by a retreat order or an
+          ordinary move, every enemy-held location next to it rolls one die. Each {PURSUIT_HIT_ROLL} or more costs the
+          departing stack a step (biggest unit first). Air assaults fly out and are exempt; attackers advancing into a position
+          they took are not leaving contact.
         </li>
         <li>Russia gets +1 column of air support in clear weather. Units that attacked are tired (half attack) until they rest a day.</li>
         <li>

@@ -33,6 +33,7 @@ import {
   WESTERN_AID_DAY,
   oddsColumn,
   weatherWeights,
+  PURSUIT_HIT_ROLL,
 } from './rules';
 import type { Action, CombatReport, GameOptions, GameState, LogEntry, Side, Unit, Weather } from './types';
 
@@ -558,6 +559,7 @@ export function applyAction(prev: GameState, action: Action): GameState {
       const path = paths.get(action.to);
       if (!path) throw new Error('That destination is out of reach.');
       const dest = action.to;
+      const leftFrom = getUnit(state, action.unitIds[0]).node;
       for (const id of action.unitIds) {
         const u = getUnit(state, id);
         u.node = dest;
@@ -571,7 +573,8 @@ export function applyAction(prev: GameState, action: Action): GameState {
       const units = action.unitIds.map((id) => getUnit(state, id));
       const names = units.map((u) => u.short).join(', ');
       sideLog(state, side, dest, `${sideName(side)}: ${names} → ${GRAPH.node(dest).name}.`, 'move');
-      offerFollowUpAttack(state, action.unitIds, dest);
+      const survivors = pursue(state, units, leftFrom);
+      if (survivors.length) offerFollowUpAttack(state, survivors.map((u) => u.id), dest);
       break;
     }
     case 'airdrop': {
@@ -666,6 +669,7 @@ export function applyAction(prev: GameState, action: Action): GameState {
       }
       state.actionsLeft[side]--;
       sideLog(state, side, from, `${sideName(side)}: ${units.map((u) => u.short).join(', ')} pull back from ${GRAPH.node(from).name} to ${GRAPH.node(action.to).name}.`, 'move');
+      pursue(state, units, from);
       break;
     }
     case 'endActivation': {
@@ -759,6 +763,63 @@ function retreatNode(state: GameState, unit: Unit, attackerNode: string): string
   return options[0] ?? null;
 }
 
+/** Enemy-held locations one intact road from this one: each rolls a free-hit die on units that leave it. */
+export function pursuersOf(state: GameState, node: string, side: Side): string[] {
+  return links(state, node)
+    .map((n) => n.id)
+    .filter((id) => enemyAt(state, id, side));
+}
+
+/** Expected steps lost by a stack of this side leaving this location (by move or retreat). */
+export const expectedPursuitLoss = (state: GameState, node: string, side: Side) =>
+  (pursuersOf(state, node, side).length * (7 - PURSUIT_HIT_ROLL)) / 6;
+
+/**
+ * Units leaving a location next to the enemy (by retreat or by moving off) draw
+ * a free hit: every enemy-held location one intact road away rolls a die, and
+ * each roll of PURSUIT_HIT_ROLL or more costs the departing stack a step.
+ * Call after the units have moved. Returns the units that survive.
+ */
+function pursue(state: GameState, units: Unit[], from: string): Unit[] {
+  const side = units[0].side;
+  const enemy = other(side);
+  const pursuers = pursuersOf(state, from, side);
+  if (pursuers.length === 0) return units;
+  const rolls = pursuers.map(() => d6(state));
+  const hits = rolls.filter((r) => r >= PURSUIT_HIT_ROLL).length;
+  const names = units.map((u) => u.short).join(', ');
+  const where = GRAPH.node(from).name;
+  log(
+    state,
+    `${sideName(enemy)} fires on ${names} pulling out of ${where}: rolled ${rolls.join(', ')} ` +
+      `(${PURSUIT_HIT_ROLL}+ hits), ${hits ? `${hits} step${hits > 1 ? 's' : ''} lost` : 'no hits'}.`,
+    { kind: 'combat' },
+  );
+  inflictLosses(state, units, hits);
+  const best = pursuers.reduce((a, b) => (strengthAt(state, b, enemy) > strengthAt(state, a, enemy) ? b : a));
+  state.lastCombat = {
+    kind: 'retreat',
+    attackerSide: enemy,
+    target: from,
+    from: best,
+    attack: round1(pursuers.reduce((s, id) => s + strengthAt(state, id, enemy), 0)),
+    defence: round1(units.reduce((s, u) => s + strength(u.defence, u), 0)),
+    column: `${PURSUIT_HIT_ROLL}+`,
+    roll: Math.max(...rolls),
+    attackerLosses: 0,
+    defenderLosses: hits,
+    retreated: true,
+    captured: false,
+    modifiers: [],
+    logisticsCost: 0,
+    pursuitRolls: rolls,
+  };
+  return units.filter((u) => state.units.includes(u));
+}
+
+const strengthAt = (state: GameState, node: string, side: Side) =>
+  unitsAt(state, node, side).reduce((s, u) => s + strength(u.attack, u), 0);
+
 function resolveCombat(state: GameState, unitIds: string[], target: string) {
   const attackers = unitIds.map((id) => getUnit(state, id));
   const side = attackers[0].side;
@@ -811,6 +872,7 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
   if (side === 'RU' && !captured && !retreated) state.stats.ruFailedAttacks++;
 
   const report: CombatReport = {
+    kind: 'attack',
     attackerSide: side,
     target,
     from,
