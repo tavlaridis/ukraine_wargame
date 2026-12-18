@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { sideName } from '../engine/game';
 import { GRAPH } from '../engine/graph';
 import type { CombatReport, CombatStep, Side, Unit } from '../engine/types';
-import { Counter, COUNTER_H, COUNTER_W, SIDE_COLOURS } from './Counter';
+import { Counter, COUNTER_H, COUNTER_W, HP_BAR_H, SIDE_COLOURS } from './Counter';
 import { play, startBattleAmbience, type SoundName } from './sound';
 
 // The battle screen: plays a battle back beat by beat (odds, each die roll,
@@ -72,7 +72,7 @@ function BattleUnit({ unit, steps, gone, retreatedTo, hit }: { unit: Unit; steps
   const shown = { ...unit, steps: Math.max(0, steps), tired: false };
   return (
     <div className={`bunit ${gone ? "gone" : ""} ${hit ? "hit" : ""}`}>
-      <svg viewBox={`-2 -2 ${COUNTER_W + 4} ${COUNTER_H + 4}`} width={COUNTER_W * 1.9} height={COUNTER_H * 1.9}>
+      <svg viewBox={`-2 -2 ${COUNTER_W + 4} ${COUNTER_H + HP_BAR_H + 4}`} width={COUNTER_W * 1.9} height={(COUNTER_H + HP_BAR_H) * 1.9}>
         <Counter unit={shown} x={0} y={0} />
         {gone && (
           <g stroke="#111" strokeWidth={3} opacity={0.85}>

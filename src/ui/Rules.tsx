@@ -24,7 +24,7 @@ import {
   WESTERN_AID_DAY,
 } from '../engine/rules';
 import type { Side, Unit } from '../engine/types';
-import { COUNTER_H, COUNTER_W, Counter, TypeSymbol } from './Counter';
+import { COUNTER_H, COUNTER_W, Counter, HP_BAR_H, TypeSymbol } from './Counter';
 import { EDGE_STYLE } from './MapView';
 
 type Tab = 'rules' | 'oob' | 'reinforcements' | 'key';
@@ -228,7 +228,7 @@ const unitFor = (p: Placement, i: number): Unit => makeUnit(`oob${i}`, p);
 
 function MiniCounter({ unit }: { unit: Unit }) {
   return (
-    <svg width={COUNTER_W + 2} height={COUNTER_H + 2} className="mini-counter">
+    <svg width={COUNTER_W + 2} height={COUNTER_H + HP_BAR_H + 2} className="mini-counter">
       <Counter unit={unit} x={1} y={1} />
     </svg>
   );
@@ -339,22 +339,25 @@ const TYPE_NAMES: Record<Unit['type'], string> = {
 };
 
 function Key() {
-  const sample = makeUnit('k', SETUP[9]);
+  const base = makeUnit('k', SETUP[9]);
+  // One step lost, so the key shows a hollow box and lowered attack and defence.
+  const sample = { ...base, steps: base.maxSteps - 1 };
   return (
     <>
       <h2>Map and counter key</h2>
       <h3>Counters</h3>
       <div className="key-counter">
-        <svg width={COUNTER_W * 3 + 4} height={COUNTER_H * 3 + 4}>
+        <svg width={COUNTER_W * 3 + 4} height={(COUNTER_H + HP_BAR_H) * 3 + 4}>
           <g transform="scale(3)">
             <Counter unit={sample} x={0.5} y={0.5} />
           </g>
         </svg>
         <ul>
           <li>Top left: the formation's insignia.</li>
-          <li>Top middle: unit type (NATO-style symbol).</li>
-          <li>Right edge: strength steps; hollow boxes are losses.</li>
-          <li>Bottom: short name. A "T" means tired; a gold bar means dug in.</li>
+          <li>Left edge, below it: attack over defence. Both shrink as the unit loses steps, and attack halves when it is tired.</li>
+          <li>Centre: unit type (NATO-style symbol).</li>
+          <li>Hanging off the bottom: hit points (strength steps), one segment each; grey segments are losses. The bar is green when healthy, orange when worn and red when nearly destroyed. At none left the unit is destroyed.</li>
+          <li>Hover a counter to lay its stack out as cards with full unit names, movement points and status (dug in, encircled, out of supply).</li>
         </ul>
       </div>
       <table className="oob">

@@ -108,6 +108,7 @@ table.oob td { padding: 3px 6px; border-bottom: 1px solid #eee3c9; vertical-alig
 table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .mini-counter { display: block; }
 .key-counter { display: flex; gap: 20px; align-items: center; }
+.key-counter svg { flex-shrink: 0; }
 .tabs button.on, .tabs button.on:hover:not(:disabled) { background: #5b4a2c; color: #fff; border-color: #5b4a2c; }
 
 /* Milestone 3: logistics, bridges, war diary, odds table, replay */
@@ -157,7 +158,7 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 @media (prefers-reduced-motion: reduce) {
   .counter.moving, .turn-banner { transition: none; }
-  .capture-flash, .combat-burst, .die.roll, .combat.fresh, .day-banner, .winner, .pulse { animation: none !important; }
+  .capture-flash, .combat-burst, .die.roll, .combat.fresh, .day-banner, .winner, .pulse, .tip-card { animation: none !important; }
   .combat-burst { display: none; }
 }
 
@@ -242,6 +243,14 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .hover-tip { pointer-events: none; padding: 6px 8px; font-size: 12px; }
 .hover-tip h3 { margin: 0 0 4px; font-size: 12px; }
 .tip-unit { display: flex; align-items: center; gap: 6px; }
+.tip-cards { display: flex; gap: 8px; align-items: flex-start; justify-content: center; margin-top: 2px; }
+.tip-card { width: min-content; animation: card-out 0.18s ease-out backwards; }
+.tip-card svg { display: block; filter: drop-shadow(0 2px 3px #0004); }
+.tip-card-name { font-size: 11px; line-height: 1.2; color: #3a2f1c; margin-top: 3px; text-align: center; }
+.tip-card-mp { font-size: 10px; color: #6b5d40; text-align: center; }
+.tip-card-status { font-size: 10px; font-weight: 700; color: #8a6d00; text-align: center; text-transform: uppercase; }
+.tip-card-alert { font-size: 10px; font-weight: 700; color: #c62828; text-align: center; text-transform: uppercase; }
+@keyframes card-out { from { opacity: 0; transform: translateX(-14px) scale(0.92); } }
 .tip-unit .swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
 .tip-hp { margin-left: auto; color: #555; }
 

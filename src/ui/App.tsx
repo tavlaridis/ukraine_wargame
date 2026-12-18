@@ -32,7 +32,10 @@ import { deserialiseGame, serialiseGame } from '../engine/save';
 import { BattleScreen } from './BattleScreen';
 import { Board } from './Board';
 import type { ScreenPoint } from './MapView';
-import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
+import { BadgeIcon, COUNTER_H, COUNTER_W, Counter, HP_BAR_H, SIDE_COLOURS, TypeSymbol } from './Counter';
+
+/** How much larger than on the map the unit cards in the hover tooltip are drawn. */
+const CARD_SCALE = 1.7;
 import { Editor } from './Editor';
 import { ReinforcementTicker } from './ReinforcementTicker';
 import { TimeWheel } from './TimeWheel';
@@ -423,25 +426,40 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const hidden = seen && !seen.has(hover);
     const shown = hidden ? all.filter((u) => u.side === viewer) : all;
     const unknown = all.length - shown.length;
-    const W = 220;
-    const left = Math.min(Math.max(p.left + Math.max(22 * p.scale, 16), 8), p.width - W - 8);
-    const top = Math.min(Math.max(p.top - 20, 8), p.height - (hoverPlan ? 140 + 18 * hoverPlan.legs.length + 50 : 140));
+    // Card row plus the tooltip's padding (2 × 10) and border (2 × 2).
+    const W = Math.max(220, shown.length * (COUNTER_W + 3) * CARD_SCALE + (shown.length - 1) * 8 + 24);
+    const left = Math.min(Math.max(p.left + Math.max(30 * p.scale, 16), 8), p.width - W - 8);
+    const tall = 40 + (shown.length ? (COUNTER_H + HP_BAR_H) * CARD_SCALE + 50 : 20) + (unknown ? 18 : 0) + (hoverPlan ? 18 * hoverPlan.legs.length + 50 : 0);
+    const top = Math.min(Math.max(p.top - 20, 8), p.height - tall - 8);
     return (
       <div className="unit-tip hover-tip" style={{ left, top, width: W }}>
         <h3>
           {n.name} <span className="owner" style={{ color: SIDE_COLOURS[state.control[hover]].fill }}>({sideName(state.control[hover])})</span>
         </h3>
         {shown.length === 0 && unknown === 0 && <div className="hint">No units</div>}
-        {shown.map((u) => (
-          <div key={u.id} className="tip-unit">
-            <span className="swatch" style={{ background: SIDE_COLOURS[u.side].fill }} />
-            {u.short}
-            <span className="tip-hp">
-              {u.steps}/{u.maxSteps}
-              {u.dugIn ? ' · dug in' : u.digInDay !== undefined ? ' · digging' : ''}
-            </span>
+        {shown.length > 0 && (
+          <div className="tip-cards">
+            {shown.map((u, i) => {
+              const alert = !supplied[u.side].has(u.node) ? 'Out of supply' : !homeSupplied[u.side].has(u.node) ? 'Encircled' : null;
+              const status = u.dugIn ? 'Dug in' : u.digInDay !== undefined ? 'Digging in' : null;
+              return (
+                <div key={u.id} className="tip-card" style={{ animationDelay: `${i * 50}ms` }}>
+                  <svg
+                    viewBox={`-1.5 -1.5 ${COUNTER_W + 3} ${COUNTER_H + HP_BAR_H + 3}`}
+                    width={(COUNTER_W + 3) * CARD_SCALE}
+                    height={(COUNTER_H + HP_BAR_H + 3) * CARD_SCALE}
+                  >
+                    <Counter unit={u} x={0} y={0} />
+                  </svg>
+                  <div className="tip-card-name">{u.name}</div>
+                  <div className="tip-card-mp">Moves {u.mp} MP</div>
+                  {status && <div className="tip-card-status">{status}</div>}
+                  {alert && <div className="tip-card-alert">{alert}</div>}
+                </div>
+              );
+            })}
           </div>
-        ))}
+        )}
         {unknown > 0 && <div className="hint">{unknown === 1 ? 'An enemy unit' : `${unknown} enemy units`} out of sight</div>}
         {hoverPlan && <MovePlanTip plan={hoverPlan} pursuitDice={pursuitDice} weather={state.weather} />}
       </div>

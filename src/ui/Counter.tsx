@@ -1,8 +1,17 @@
 import { memo } from 'react';
 import type { Badge, Side, Unit } from '../engine/types';
 
-export const COUNTER_W = 46;
-export const COUNTER_H = 32;
+export const COUNTER_W = 54;
+/** Height of the card itself. */
+export const COUNTER_H = 34;
+/** The hit-point bar hangs this far below the card. */
+export const HP_BAR_H = 6;
+
+/** Hit-point colours, the same as the HP meter in the tooltip and unit panel. */
+export function hpColour(steps: number, max: number): string {
+  const f = steps / max;
+  return f > 0.6 ? '#2e7d32' : f > 0.3 ? '#ef6c00' : '#c62828';
+}
 
 export const SIDE_COLOURS = {
   RU: { fill: '#9e3b2f', edge: '#5c1d16', text: '#fbeee6' },
@@ -10,7 +19,21 @@ export const SIDE_COLOURS = {
 };
 
 /** NATO-style unit-type symbol drawn inside a small frame. */
-export function TypeSymbol({ unit, x, y, w, h, stroke }: { unit: Unit; x: number; y: number; w: number; h: number; stroke: string }) {
+export function TypeSymbol({
+  unit,
+  x,
+  y,
+  w,
+  h,
+  stroke,
+}: {
+  unit: Unit;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  stroke: string;
+}) {
   const cx = x + w / 2;
   const cy = y + h / 2;
   const cross = (
@@ -186,6 +209,21 @@ export function BadgeIcon({ badge, x, y, s }: { badge: Badge; x: number; y: numb
   );
 }
 
+/** Current attack and defence: both scale with remaining steps, and a tired unit attacks at half. */
+export function currentStats(unit: Unit) {
+  const f = unit.steps / unit.maxSteps;
+  return {
+    attack: Math.round(unit.attack * f * (unit.tired ? 0.5 : 1)),
+    defence: Math.round(unit.defence * f),
+    mp: unit.mp,
+  };
+}
+
+/** The NATO symbol is drawn at its usual 17 × 11 and scaled up to fill the card. */
+const SYMBOL_SCALE = 1.75;
+/** Where the NATO symbol starts: clear of the left column, then as near the card's centre as fits. */
+const SYMBOL_X = 15;
+
 /** Memoised: a unit only changes when an action is played, not on hover. */
 export const Counter = memo(function Counter({
   unit,
@@ -207,8 +245,28 @@ export const Counter = memo(function Counter({
   const place = animate
     ? { style: { transform: `translate(${x}px, ${y}px)` }, className: 'counter moving' }
     : { transform: `translate(${x},${y})` };
+  const cur = currentStats(unit);
+  const pipGap = 1;
+  const pipW = (COUNTER_W - 2 - pipGap * (unit.maxSteps - 1)) / unit.maxSteps;
+  const hp = hpColour(unit.steps, unit.maxSteps);
   return (
-    <g {...place} opacity={faded ? 0.55 : 1}>
+    <g {...place} opacity={faded ? 0.55 : 1} data-unit={unit.id}>
+      {/* hit points: a bar hanging off the bottom of the card, one segment per step, coloured by how much is left */}
+      <path
+        d={`M 0 ${COUNTER_H - 3} H ${COUNTER_W} V ${COUNTER_H + HP_BAR_H - 2} Q ${COUNTER_W} ${COUNTER_H + HP_BAR_H} ${COUNTER_W - 2} ${COUNTER_H + HP_BAR_H} H 2 Q 0 ${COUNTER_H + HP_BAR_H} 0 ${COUNTER_H + HP_BAR_H - 2} Z`}
+        fill="#1d1d1b"
+      />
+      {Array.from({ length: unit.maxSteps }, (_, i) => (
+        <rect
+          key={`s${i}`}
+          x={1 + i * (pipW + pipGap)}
+          y={COUNTER_H + 0.8}
+          width={pipW}
+          height={HP_BAR_H - 1.8}
+          rx={0.8}
+          fill={i < unit.steps ? hp : '#4a4a46'}
+        />
+      ))}
       <rect
         width={COUNTER_W}
         height={COUNTER_H}
@@ -217,21 +275,28 @@ export const Counter = memo(function Counter({
         stroke={selected ? '#fff' : c.edge}
         strokeWidth={selected ? 2.5 : 1.2}
       />
-      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={3} s={14} />}
-      <TypeSymbol unit={unit} x={20} y={4} w={17} h={11} stroke={c.text} />
-      {/* strength pips, top to bottom down the right edge */}
-      {Array.from({ length: unit.maxSteps }, (_, i) => (
-        <rect key={i} x={40} y={4 + i * 4.2} width={3.4} height={3.2} fill={i < unit.steps ? c.text : 'none'} stroke={c.text} strokeWidth={0.5} />
-      ))}
-      <text x={COUNTER_W / 2} y={27} fontSize={7.5} textAnchor="middle" fill={c.text} fontWeight={700}>
-        {unit.short}
-      </text>
-      {unit.tired && (
-        <text x={COUNTER_W - 2} y={COUNTER_H - 1.5} fontSize={6} textAnchor="end" fill="#fff">
-          T
+      {/* left column: insignia, then attack over defence; the unit type sits just right of the column, near the card's centre.
+          Name, movement and status are in the hover tooltip. */}
+      {unit.badge && <BadgeIcon badge={unit.badge} x={2} y={2.5} s={10} />}
+      {[cur.attack, cur.defence].map((v, i) => (
+        <text
+          key={i}
+          x={7}
+          y={22 + i * 9}
+          fontSize={9}
+          textAnchor="middle"
+          fontWeight={800}
+          fill={c.text}
+          fontFamily="system-ui, sans-serif"
+        >
+          {v}
         </text>
-      )}
-      {unit.dugIn && <rect x={1} y={COUNTER_H - 3} width={COUNTER_W - 2} height={2} fill="#c9a227" />}
+      ))}
+      <g
+        transform={`translate(${SYMBOL_X},${(COUNTER_H - 11 * SYMBOL_SCALE) / 2}) scale(${SYMBOL_SCALE})`}
+      >
+        <TypeSymbol unit={unit} x={0} y={0} w={17} h={11} stroke={c.text} />
+      </g>
     </g>
   );
 });

@@ -160,18 +160,24 @@ export function Board({
     >
       {fogMarkers.map((m) => {
         const node = GRAPH.node(m.node);
-        return <UnknownCounter key={`fog-${m.node}`} side={m.side} x={node.x - COUNTER_W / 2} y={node.y - COUNTER_H / 2} />;
+        return (
+          <g key={`fog-${m.node}`} data-node={m.node} pointerEvents="all" onMouseEnter={() => onHover(m.node)} onMouseLeave={() => onHover(null)}>
+            <UnknownCounter side={m.side} x={node.x - COUNTER_W / 2} y={node.y - COUNTER_H / 2} />
+          </g>
+        );
       })}
+      {/* Counters answer the pointer like their location: hover for the summary, click to select. */}
       {counters.map(({ unit, x, y }) => (
-        <Counter
+        <g
           key={unit.id}
-          unit={unit}
-          x={x}
-          y={y}
-          animate
-          selected={selectedUnits.includes(unit.id)}
-          faded={unit.acted && unit.side === state.active}
-        />
+          data-node={unit.node}
+          pointerEvents="all"
+          style={{ cursor: 'pointer' }}
+          onMouseEnter={() => onHover(unit.node)}
+          onMouseLeave={() => onHover(null)}
+        >
+          <Counter unit={unit} x={x} y={y} animate selected={selectedUnits.includes(unit.id)} faded={unit.acted && unit.side === state.active} />
+        </g>
       ))}
       {moveCosts &&
         [...moveCosts].map(([id, cost]) => {

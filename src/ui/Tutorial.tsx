@@ -73,11 +73,14 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          Each counter is a real formation: its own insignia on the left, a NATO symbol for its type (an oval for tanks, a cross for
-          infantry), and pips down the right edge for its remaining strength steps. Red is Russia, blue is Ukraine.
+          Each counter is a real formation: its own insignia in the top left and a large NATO symbol for its type in the centre (an oval for
+          tanks, a cross for infantry). Red is Russia, blue is Ukraine.
         </p>
         <p>
-          A gold bar along the bottom means a unit is dug in. <b>T</b> means tired from attacking.
+          Down the left edge, under the insignia, are its attack and defence. Both shrink with losses, and attack halves when the unit is tired from attacking.
+          Hanging off the bottom are its hit points (strength steps): green when healthy, orange when worn, red when nearly gone, with
+          grey segments for losses. Hover a stack to lay its cards out side by side, with each unit's name, movement points and whether
+          it is dug in or encircled.
         </p>
       </>
     ),
