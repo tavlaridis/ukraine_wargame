@@ -370,21 +370,23 @@ function Key() {
       <h3>Map</h3>
       <table className="oob">
         <tbody>
-          {(Object.keys(EDGE_STYLE) as (keyof typeof EDGE_STYLE)[]).map((t) => {
+          {(['highway', 'road', 'minor', 'crossing'] as (keyof typeof EDGE_STYLE)[]).map((t) => {
             const s = EDGE_STYLE[t];
             return (
               <tr key={t}>
                 <td>
                   <svg width={60} height={16}>
-                    <line x1={2} y1={8} x2={58} y2={8} stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash} />
+                    {s.casing && <line x1={4} y1={8} x2={56} y2={8} stroke={s.casing} strokeWidth={s.casingWidth} strokeLinecap="round" />}
+                    <line x1={4} y1={8} x2={56} y2={8} stroke={s.fill} strokeWidth={s.width} strokeDasharray={s.dash} strokeLinecap="round" />
+                    {s.centre && <line x1={4} y1={8} x2={56} y2={8} stroke={s.centre} strokeWidth={1} strokeDasharray="7 6" />}
                     {t === 'crossing' && <rect x={25} y={3} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform="rotate(45 30 8)" />}
                   </svg>
                 </td>
                 <td>
-                  {t === 'highway' && 'Highway: 1 MP'}
-                  {t === 'road' && 'Road: 2 MP'}
+                  {t === 'highway' && 'Highway: 1 MP in any weather, open to every unit'}
+                  {t === 'road' && 'Road: 2 MP (3 in rain), closed to heavy units in mud'}
                   {t === 'minor' && 'Minor road: 3 MP, closed to heavy units in rain and mud'}
-                  {t === 'crossing' && 'River crossing: 3 MP, defence ×1.5'}
+                  {t === 'crossing' && 'River crossing (bridge): 3 MP (4 in rain), closed to heavy units in mud, defence ×1.5'}
                 </td>
               </tr>
             );

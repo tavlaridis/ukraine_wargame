@@ -3,6 +3,7 @@ import { COUNTRY_LABELS, GEOGRAPHY, OCCUPIED_DONBAS, RIVER_LABELS, SEA_LABELS } 
 import { MAP_HEIGHT, MAP_WIDTH, project } from '../data/projection';
 import type { GameMap, MapNode, Side } from '../engine/types';
 import { SIDE_COLOURS } from './Counter';
+import { ROAD_STYLE, roadShape } from './roads';
 import { territoryCells } from './territory';
 
 // The board: background geography, roads and locations, with mouse-wheel zoom
@@ -41,12 +42,7 @@ const BG = {
 };
 const LAND_PATH = `${BG.ukraine} ${BG.crimea}`;
 
-export const EDGE_STYLE = {
-  highway: { stroke: '#6b5a3a', width: 3.5, dash: undefined },
-  road: { stroke: '#8a7a5a', width: 2, dash: undefined },
-  minor: { stroke: '#9a8d70', width: 1.5, dash: '5 4' },
-  crossing: { stroke: '#8a7a5a', width: 2, dash: undefined },
-} as const;
+export { ROAD_STYLE as EDGE_STYLE };
 
 interface View {
   x: number;
@@ -393,6 +389,76 @@ export function MapView(props: MapViewProps) {
   );
 }
 
+/** Draw order: minor tracks under roads under highways, so bigger roads run over smaller ones at junctions. */
+const ROAD_ORDER: GameMap['edges'][number]['type'][] = ['minor', 'road', 'crossing', 'highway'];
+
+/**
+ * Roads, drawn like a road atlas: each tier's dark edge first, then its
+ * fill, so roads of one kind merge cleanly where they meet at a location.
+ */
+function Roads({
+  map,
+  nodeById,
+  selectedEdge,
+  blownBridges,
+  edgesClickable,
+}: {
+  map: GameMap;
+  nodeById: Map<string, MapNode>;
+  selectedEdge?: number | null;
+  blownBridges?: string[];
+  edgesClickable: boolean;
+}) {
+  const shapes = useMemo(
+    () =>
+      map.edges.map((e) => {
+        const a = nodeById.get(e.a);
+        const b = nodeById.get(e.b);
+        return a && b ? roadShape(a, b, e.type) : null;
+      }),
+    [map.edges, nodeById],
+  );
+  const ofType = (t: string) => map.edges.map((e, i) => [e, i] as const).filter(([e, i]) => e.type === t && shapes[i]);
+  const sel = selectedEdge != null ? shapes[selectedEdge] : null;
+
+  return (
+    <g className="roads" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {sel && <path d={sel.d} stroke="#ef6c00" strokeWidth={14} opacity={0.7} />}
+      {ROAD_ORDER.map((t) => {
+        const s = ROAD_STYLE[t];
+        const list = ofType(t);
+        return (
+          <g key={t}>
+            {s.casing && list.map(([, i]) => <path key={`c${i}`} d={shapes[i]!.d} stroke={s.casing} strokeWidth={s.casingWidth} />)}
+            {list.map(([, i]) => (
+              <path key={`f${i}`} d={shapes[i]!.d} stroke={s.fill} strokeWidth={s.width} strokeDasharray={s.dash} />
+            ))}
+            {s.centre && list.map(([, i]) => <path key={`m${i}`} d={shapes[i]!.d} stroke={s.centre} strokeWidth={1} strokeDasharray="7 6" />)}
+          </g>
+        );
+      })}
+      {map.edges.map((e, i) => {
+        const shape = shapes[i];
+        if (e.type !== 'crossing' || !shape) return null;
+        const { x: mx, y: my } = shape.mid;
+        return blownBridges?.includes(e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`) ? (
+          <g key={`br${i}`}>
+            <title>Bridge blown</title>
+            <circle cx={mx} cy={my} r={8} fill="#fff3e0" stroke="#b71c1c" strokeWidth={1.5} />
+            <path d={`M${mx - 5} ${my - 5}L${mx + 5} ${my + 5}M${mx - 5} ${my + 5}L${mx + 5} ${my - 5}`} stroke="#b71c1c" strokeWidth={2.5} />
+          </g>
+        ) : (
+          <rect key={`br${i}`} x={mx - 5} y={my - 5} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform={`rotate(45 ${mx} ${my})`} />
+        );
+      })}
+      {edgesClickable &&
+        shapes.map((shape, i) =>
+          shape ? <path key={`h${i}`} d={shape.d} stroke="transparent" strokeWidth={12} data-edge={i} style={{ cursor: 'pointer' }} /> : null,
+        )}
+    </g>
+  );
+}
+
 interface BoardBaseProps {
   map: GameMap;
   control?: Record<string, Side>;
@@ -490,34 +556,7 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
       FOURTEEN DAYS · UKRAINE 2022
     </text>
 
-    {map.edges.map((e, i) => {
-      const a = nodeById.get(e.a);
-      const b = nodeById.get(e.b);
-      if (!a || !b) return null;
-      const s = EDGE_STYLE[e.type];
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2;
-      const sel = selectedEdge === i;
-      return (
-        <g key={`${e.a}-${e.b}-${i}`}>
-          {sel && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ef6c00" strokeWidth={s.width + 6} opacity={0.7} />}
-          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash} />
-          {e.type === 'crossing' &&
-            (blownBridges?.includes(e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`) ? (
-              <g>
-                <title>Bridge blown</title>
-                <circle cx={mx} cy={my} r={8} fill="#fff3e0" stroke="#b71c1c" strokeWidth={1.5} />
-                <path d={`M${mx - 5} ${my - 5}L${mx + 5} ${my + 5}M${mx - 5} ${my + 5}L${mx + 5} ${my - 5}`} stroke="#b71c1c" strokeWidth={2.5} />
-              </g>
-            ) : (
-              <rect x={mx - 5} y={my - 5} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform={`rotate(45 ${mx} ${my})`} />
-            ))}
-          {edgesClickable && (
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={12} data-edge={i} style={{ cursor: 'pointer' }} />
-          )}
-        </g>
-      );
-    })}
+    <Roads map={map} nodeById={nodeById} selectedEdge={selectedEdge} blownBridges={blownBridges} edgesClickable={edgesClickable} />
 
     {fogLand && (
       <g clipPath="url(#land)" pointerEvents="none" className="fog-layer">
