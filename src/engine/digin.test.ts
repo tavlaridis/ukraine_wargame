@@ -104,11 +104,13 @@ describe('retreat', () => {
       s = applyAction(s, { type: 'retreat', unitIds: kharkiv, to: retreatTargets(s, kharkiv)[0] });
       const c = s.lastCombat!;
       expect(c.kind).toBe('retreat');
-      expect(c.attackerSide).toBe('RU');
+      expect(c.attackerSide).toBe('UA'); // the retreating side
       expect(c.target).toBe('kharkiv');
       expect(c.pursuitRolls).toHaveLength(pursuers.length);
       const hits = c.pursuitRolls!.filter((r) => r >= PURSUIT_HIT_ROLL).length;
-      expect(c.defenderLosses).toBe(hits);
+      expect(c.attackerLosses).toBe(hits);
+      expect(c.steps!.filter((x) => x.kind === 'roll')).toHaveLength(pursuers.length);
+      expect(c.steps!.filter((x) => x.kind === 'loss')).toHaveLength(Math.min(hits, stepsBefore));
       const stepsAfter = s.units.filter((u) => kharkiv.includes(u.id)).reduce((n, u) => n + u.steps, 0);
       expect(stepsBefore - stepsAfter).toBe(hits);
       if (hits > 0) seen++;

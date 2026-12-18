@@ -117,6 +117,10 @@ function HowToPlay() {
           and whether the defender retreats. If the location is emptied, the attackers advance into it.
         </li>
         <li>
+          Every battle opens the battle screen, which plays it out roll by roll: the odds, the die on the results table, each
+          step lost and each retreat. Play goes on only once you press Continue.
+        </li>
+        <li>
           Cities ×1.5 defence, Kyiv/Kharkiv/Odesa/Dnipro ×2, river crossings ×1.5. City defenders ignore retreat results unless
           attacked at 3:1 or better (4:1 for major cities), so a city falls only when its garrison is destroyed or overwhelmed.
           Encircled defenders get no such protection.

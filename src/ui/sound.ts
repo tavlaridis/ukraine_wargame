@@ -1,7 +1,7 @@
 // Sound effects, synthesised with the Web Audio API: no audio files to ship.
 // Every sound is a few oscillators and filtered noise bursts with envelopes.
 
-export type SoundName = 'select' | 'move' | 'airdrop' | 'attack' | 'hit' | 'capture' | 'repulse' | 'bridge' | 'day' | 'victory' | 'defeat' | 'error';
+export type SoundName = 'select' | 'move' | 'airdrop' | 'attack' | 'hit' | 'capture' | 'repulse' | 'bridge' | 'dice' | 'day' | 'victory' | 'defeat' | 'error';
 
 const MUTE_KEY = 'ukraine-wargame-muted';
 
@@ -153,6 +153,14 @@ const SOUNDS: Record<SoundName, () => void> = {
     ] as const) {
       tone({ freq: f, type: 'sine', at, dur: 1.2, gain: 0.18 });
       tone({ freq: f * 2.76, type: 'sine', at, dur: 0.5, gain: 0.04 });
+    }
+  },
+  dice: () => {
+    // A die rattling on a table: a run of quick wooden clicks, slowing down.
+    let t = 0;
+    for (let i = 0; i < 7; i++) {
+      burst({ at: t, dur: 0.035, gain: 0.35 - i * 0.03, filter: 'bandpass', freq: 2200 + Math.random() * 1400, q: 4 });
+      t += 0.05 + i * 0.018;
     }
   },
   victory: () => {

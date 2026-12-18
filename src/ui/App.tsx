@@ -25,8 +25,9 @@ import { GRAPH } from '../engine/graph';
 import { CRT, DATES, DIG_IN_DAYS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
-import type { Action, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
+import type { Action, CombatReport, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
+import { BattleScreen } from './BattleScreen';
 import { Board } from './Board';
 import type { ScreenPoint } from './MapView';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
@@ -67,21 +68,10 @@ function soundsFor(before: GameState, action: Action, next: GameState) {
     case 'demolish':
       play('bridge');
       break;
-    case 'attack': {
-      const c = next.lastCombat;
+    case 'attack':
+      // The battle screen plays the dice, hits and outcome.
       play('attack');
-      if (c) {
-        setTimeout(() => {
-          if (c.attackerLosses + c.defenderLosses > 0) play('hit');
-          setTimeout(() => play(c.captured ? 'capture' : c.defenderLosses === 0 && !c.retreated ? 'repulse' : 'select'), 250);
-        }, 380);
-      }
       break;
-    }
-  }
-  // Free hit on units leaving contact.
-  if ((action.type === 'move' || action.type === 'retreat') && next.lastCombat?.kind === 'retreat' && next.lastCombat.defenderLosses > 0) {
-    setTimeout(() => play('hit'), 300);
   }
   if (next.winner && !before.winner) {
     setTimeout(() => play(!human || next.winner === human ? 'victory' : 'defeat'), 900);
@@ -127,6 +117,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [arrivalHover, setArrivalHover] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [handoff, setHandoff] = useState<Side | null>(null);
+  /** A battle being shown. Play waits until the player acknowledges it. */
+  const [battle, setBattle] = useState<{ report: CombatReport; key: number; day: number } | null>(null);
   const [showRules, setShowRules] = useState(false);
 
   const [notice, setNotice] = useState<string | null>(null);
@@ -176,6 +168,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     try {
       const loaded = deserialiseGame(text);
       setState(loaded);
+      setBattle(null);
       setUndoStack([]);
       setSelected([]);
       setSelectedNode(null);
@@ -236,6 +229,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setUndoStack((stack) => recordUndo(stack, before, action, next));
       setState(next);
       soundsFor(before, action, next);
+      if (next.lastCombat) setBattle({ report: next.lastCombat, key: next.history.length, day: before.day });
       setError(null);
       setDropMode(false);
       setRetreatMode(false);
@@ -297,8 +291,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
   // The computer plays its side after a short pause, so its moves can be followed.
   // After a battle it waits longer, so the result can be read.
   useEffect(() => {
-    if (!cpuTurn || replaying) return;
-    const pause = state.lastCombat ? 1500 : 550;
+    if (!cpuTurn || replaying || battle) return;
+    const pause = 550;
     const t = setTimeout(() => {
       try {
         act(botAction(state));
@@ -310,7 +304,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     }, pause);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, cpuTurn, replaying]);
+  }, [state, cpuTurn, replaying, battle]);
 
   function closeSelection() {
     setSelectedNode(null);
@@ -368,6 +362,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const fresh = newGame(seed, options);
     lastDay.current = fresh.day;
     setState(fresh);
+    setBattle(null);
     setUndoStack([]);
     setReplaying(false);
     setSelected([]);
@@ -601,6 +596,20 @@ function Game({ openEditor }: { openEditor: () => void }) {
         </section>
       )}
       {error && <p className="error">{error}</p>}
+      <WarDiary state={state} viewer={viewer} />
+      <footer className="footer">
+        <button onClick={() => setShowRules(true)}>Rules & units</button>
+        <button onClick={saveToFile}>Save to file</button>
+        <button onClick={loadFromFile}>Load file</button>
+        <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
+          Map editor
+        </button>
+        <button onClick={startTutorial}>Tutorial</button>
+        <button onClick={() => setSetup('new')}>New game</button>
+        <button className="sound-toggle" onClick={toggleMute} title={muted ? 'Sound is off' : 'Sound is on'} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
+          {muted ? '🔇' : '🔊'}
+        </button>
+      </footer>
     </aside>
   );
 
@@ -732,35 +741,39 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </div>
         )}
 
-        {state.lastCombat?.kind === 'retreat' && (
+        {state.lastCombat && !battle && (
           <section className="combat fresh" key={`combat-${state.history.length}`}>
-            <h3>Free hit at {GRAPH.node(state.lastCombat.target).name}</h3>
-            <div>
-              {sideName(state.lastCombat.attackerSide)} fires on the units pulling out, rolled{' '}
-              {(state.lastCombat.pursuitRolls ?? [state.lastCombat.roll]).map((r, i) => (
-                <span key={i} className="die roll">{r}</span>
-              ))}{' '}
-              ({state.lastCombat.column} hits)
-            </div>
-            <div>{state.lastCombat.defenderLosses ? `They lose ${state.lastCombat.defenderLosses} step${state.lastCombat.defenderLosses > 1 ? 's' : ''}.` : 'They get away cleanly.'}</div>
+            {state.lastCombat.kind === 'retreat' ? (
+              <>
+                <h3>Retreat from {GRAPH.node(state.lastCombat.target).name}</h3>
+                <div>
+                  Free hits rolled{' '}
+                  {(state.lastCombat.pursuitRolls ?? [state.lastCombat.roll]).map((r, i) => (
+                    <span key={i} className="die roll">{r}</span>
+                  ))}{' '}
+                  ({state.lastCombat.column} hits): {state.lastCombat.attackerLosses ? `−${state.lastCombat.attackerLosses} step${state.lastCombat.attackerLosses > 1 ? 's' : ''}` : 'no losses'}.
+                </div>
+              </>
+            ) : (
+              <>
+                <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
+                <div>
+                  {state.lastCombat.attack} vs {state.lastCombat.defence}, column {state.lastCombat.column}, rolled{' '}
+                  <span className="die roll">{state.lastCombat.roll}</span>
+                </div>
+                <div>
+                  Attacker loses {state.lastCombat.attackerLosses}, defender loses {state.lastCombat.defenderLosses}
+                  {state.lastCombat.captured ? '. Position taken.' : state.lastCombat.retreated ? '. Defender retreats.' : '. The line holds.'}
+                </div>
+              </>
+            )}
+            {(
+              <button className="linkish" onClick={() => setBattle({ report: state.lastCombat!, key: -state.history.length, day: state.day })}>
+                Show the battle again
+              </button>
+            )}
           </section>
         )}
-
-        {state.lastCombat && state.lastCombat.kind !== 'retreat' && (
-          <section className="combat fresh" key={`combat-${state.history.length}`}>
-            <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
-            <div>
-              {state.lastCombat.attack} vs {state.lastCombat.defence}, column {state.lastCombat.column}, rolled{' '}
-              <span className="die roll">{state.lastCombat.roll}</span>
-            </div>
-            <div>
-              Attacker loses {state.lastCombat.attackerLosses}, defender loses {state.lastCombat.defenderLosses}
-              {state.lastCombat.captured ? '. Position taken.' : state.lastCombat.retreated ? '. Defender retreats.' : '. The line holds.'}
-            </div>
-          </section>
-        )}
-
-        <WarDiary state={state} viewer={viewer} />
 
         {notice && (
           <p className="notice" onClick={() => setNotice(null)}>
@@ -768,24 +781,27 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </p>
         )}
 
-        <footer className="footer">
-          <button onClick={() => setShowRules(true)}>Rules & units</button>
-          <button onClick={saveToFile}>Save to file</button>
-          <button onClick={loadFromFile}>Load file</button>
-          <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
-            Map editor
-          </button>
-          <button onClick={startTutorial}>Tutorial</button>
-          <button onClick={() => setSetup('new')}>New game</button>
-          <button className="sound-toggle" onClick={toggleMute} title={muted ? 'Sound is off' : 'Sound is on'} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
-            {muted ? '🔇' : '🔊'}
-          </button>
-        </footer>
       </aside>
 
       {unitPanel}
 
-      {handoff && !state.winner && (
+      {battle && (
+        <BattleScreen
+          key={battle.key}
+          report={battle.report}
+          day={battle.day}
+          date={DATES[battle.day - 1]}
+          next={
+            state.winner
+              ? 'the war is decided'
+              : state.options.cpu === state.active
+                ? `${sideName(state.active)} (computer) to act`
+                : `${sideName(state.active)} to act`
+          }
+          onClose={() => setBattle(null)}
+        />
+      )}
+      {handoff && !state.winner && !battle && (
         <div className="overlay" onClick={() => setHandoff(null)}>
           <div className="handoff" style={{ background: SIDE_COLOURS[handoff].fill, color: SIDE_COLOURS[handoff].text }}>
             <div className="small">Day {state.day} · {DATES[state.day - 1]} · {WEATHER_INFO[state.weather].label}</div>
