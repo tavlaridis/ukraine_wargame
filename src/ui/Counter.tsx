@@ -3,7 +3,7 @@ import type { Badge, Side, Unit } from '../engine/types';
 
 export const COUNTER_W = 54;
 /** Height of the card itself. */
-export const COUNTER_H = 30;
+export const COUNTER_H = 34;
 /** The hit-point bar hangs this far below the card. */
 export const HP_BAR_H = 6;
 
@@ -205,8 +205,8 @@ export function currentStats(unit: Unit) {
   };
 }
 
-const STAT_X = 41; // left edge of the A-D-MP column
-const NAME_Y = COUNTER_H - 4; // baseline of the short name
+const STAT_X = 42; // left edge of the A-D-MP column
+const NAME_Y = COUNTER_H - 6; // baseline of the short name
 
 /** Memoised: a unit only changes when an action is played, not on hover. */
 export const Counter = memo(function Counter({
@@ -230,11 +230,7 @@ export const Counter = memo(function Counter({
     ? { style: { transform: `translate(${x}px, ${y}px)` }, className: 'counter moving' }
     : { transform: `translate(${x},${y})` };
   const cur = currentStats(unit);
-  const stats: [number, number][] = [
-    [cur.attack, unit.attack],
-    [cur.defence, unit.defence],
-    [cur.mp, unit.mp],
-  ];
+  const stats = [cur.attack, cur.defence, cur.mp];
   const labelW = STAT_X - 4;
   const pipGap = 1;
   const pipW = (COUNTER_W - 2 - pipGap * (unit.maxSteps - 1)) / unit.maxSteps;
@@ -266,8 +262,8 @@ export const Counter = memo(function Counter({
         strokeWidth={selected ? 2.5 : 1.2}
       />
       {unit.dugIn && <rect x={1.5} y={1.2} width={STAT_X - 3} height={1.8} fill="#e0b83a" />}
-      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={3.5} s={12} />}
-      <TypeSymbol unit={unit} x={18} y={4.5} w={17} h={10} stroke={c.text} />
+      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={5} s={13} />}
+      <TypeSymbol unit={unit} x={19} y={6} w={17} h={11} stroke={c.text} />
       <text
         x={2 + labelW / 2}
         y={NAME_Y}
@@ -281,18 +277,20 @@ export const Counter = memo(function Counter({
       </text>
       {/* attack, defence, movement: top to bottom down the right edge */}
       <line x1={STAT_X - 1.5} y1={3} x2={STAT_X - 1.5} y2={COUNTER_H - 3} stroke={c.text} strokeOpacity={0.45} strokeWidth={0.6} />
-      {stats.map(([v, full], i) => {
-        const cx = (STAT_X + COUNTER_W - 1) / 2;
-        const low = v < full; // weakened by losses or tiredness: printed reversed, on a light chip
-        return (
-          <g key={i}>
-            {low && <rect x={cx - 5} y={3.4 + i * 7.6} width={10} height={6.8} rx={1.5} fill="#fff" />}
-            <text x={cx} y={9 + i * 7.6} fontSize={7.5} textAnchor="middle" fontWeight={800} fill={low ? '#b71c1c' : c.text} fontFamily="system-ui, sans-serif">
-              {v}
-            </text>
-          </g>
-        );
-      })}
+      {stats.map((v, i) => (
+        <text
+          key={i}
+          x={(STAT_X + COUNTER_W - 1) / 2}
+          y={10 + i * 9.5}
+          fontSize={8}
+          textAnchor="middle"
+          fontWeight={800}
+          fill={c.text}
+          fontFamily="system-ui, sans-serif"
+        >
+          {v}
+        </text>
+      ))}
     </g>
   );
 });
