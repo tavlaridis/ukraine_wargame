@@ -35,7 +35,7 @@ import {
   weatherWeights,
   PURSUIT_HIT_ROLL,
 } from './rules';
-import type { Action, CombatReport, CombatStep, GameOptions, GameState, LogEntry, Side, Unit, Weather } from './types';
+import type { Action, CombatReport, CombatStep, EdgeType, GameOptions, GameState, LogEntry, Side, Unit, Weather } from './types';
 
 export const other = (s: Side): Side => (s === 'RU' ? 'UA' : 'RU');
 export const sideName = (s: Side): string => (s === 'RU' ? 'Russia' : 'Ukraine');
@@ -311,60 +311,104 @@ export function inSupply(state: GameState, unit: Unit): boolean {
   return suppliedNodes(state, unit.side).has(unit.node);
 }
 
-function canUseEdge(state: GameState, type: keyof typeof EDGE_COST, heavy: boolean): number | null {
+/** One road travelled on a move, with what it cost and why. */
+export interface MoveLeg {
+  from: string;
+  to: string;
+  type: EdgeType;
+  /** Movement points this road took. */
+  cost: number;
+  /** Plain-words reasons the cost differs from the road's usual price. */
+  notes: string[];
+}
+
+/** How the selected units would get to one location. */
+export interface MovePlan {
+  path: string[];
+  legs: MoveLeg[];
+  /** Movement points spent, out of `mp`. */
+  cost: number;
+  mp: number;
+  /** Why the units must stop here (enemy zone of control, enemy city), if they must. */
+  stop: string | null;
+}
+
+const EDGE_LABEL: Record<EdgeType, string> = { highway: 'Highway', road: 'Road', minor: 'Minor road', crossing: 'River crossing' };
+export const edgeLabel = (type: EdgeType) => EDGE_LABEL[type];
+
+/** Cost of a road this action, with reasons, or null if the units can't use it. */
+function edgeCost(state: GameState, type: EdgeType, heavy: boolean): { cost: number; notes: string[] } | null {
   let cost: number = EDGE_COST[type];
+  const notes: string[] = [];
   if (state.weather === 'rain') {
     if (type === 'minor' && heavy) return null;
-    if (type === 'road' || type === 'crossing') cost += 1;
+    if (type === 'road' || type === 'crossing') {
+      cost += 1;
+      notes.push('+1 rain');
+    }
   }
   if (state.weather === 'mud' && heavy && type !== 'highway') return null;
-  return cost;
+  return { cost, notes };
+}
+
+/** Why movement must end on entering this node, or null if it can carry on. */
+function moveStop(state: GameState, node: string, side: Side): string | null {
+  if (state.control[node] !== side && GRAPH.isCity(node)) return 'Enemy-held city: the move ends here';
+  if (inEnemyZoc(state, node, side)) return 'Next to the enemy: the move ends here';
+  return null;
 }
 
 /**
- * Nodes the given units (all on the same node) can move to this action,
- * with the path to each. Movement uses the slowest unit's MP. Fog of war
- * hides what enemy units are, not where they are, so it does not change this.
+ * Every location the given units (all on the same node) can move to this
+ * action, with the cheapest route and what each road costs. Movement uses the
+ * slowest unit's MP. Fog of war hides what enemy units are, not where they
+ * are, so it does not change this.
  */
-export function reachableNodes(state: GameState, unitIds: string[]): Map<string, string[]> {
-  const result = new Map<string, string[]>();
+export function movePlans(state: GameState, unitIds: string[]): Map<string, MovePlan> {
+  const result = new Map<string, MovePlan>();
   if (unitIds.length === 0) return result;
   const units = unitIds.map((id) => getUnit(state, id));
   const side = units[0].side;
   const start = units[0].node;
   const mp = Math.min(...units.map((u) => u.mp));
   const heavy = units.some((u) => HEAVY.includes(u.type));
-  const best = new Map<string, { cost: number; path: string[] }>([[start, { cost: 0, path: [start] }]]);
+  const best = new Map<string, { cost: number; path: string[]; legs: MoveLeg[] }>([[start, { cost: 0, path: [start], legs: [] }]]);
   const open = [start];
   while (open.length) {
     open.sort((a, b) => best.get(a)!.cost - best.get(b)!.cost);
     const cur = open.shift()!;
-    const { cost, path } = best.get(cur)!;
+    const { cost, path, legs } = best.get(cur)!;
     // Movement stops on entering an enemy zone of control or an enemy-held city.
-    if (cur !== start && (inEnemyZoc(state, cur, side) || (state.control[cur] !== side && GRAPH.isCity(cur)))) {
-      continue;
-    }
+    if (cur !== start && moveStop(state, cur, side)) continue;
     for (const nb of GRAPH.neighbours(cur)) {
-      let edgeCost = canUseEdge(state, nb.type, heavy);
+      let edge = edgeCost(state, nb.type, heavy);
       // A blown bridge: foot units can still get across by boat, but it takes their whole move.
-      if (nb.type === 'crossing' && isBlown(state, cur, nb.id)) edgeCost = heavy || cur !== start ? null : mp;
-      if (edgeCost === null) continue;
-      const c = cost + edgeCost;
+      if (nb.type === 'crossing' && isBlown(state, cur, nb.id)) {
+        edge = heavy || cur !== start ? null : { cost: mp, notes: ['bridge blown: boats take the whole move'] };
+      }
+      if (edge === null) continue;
+      const c = cost + edge.cost;
       if (c > mp) continue;
       if (enemyAt(state, nb.id, side)) continue;
       if (side === 'UA' && GRAPH.has(nb.id, 'foreign')) continue;
       const prev = best.get(nb.id);
       if (prev && prev.cost <= c) continue;
-      best.set(nb.id, { cost: c, path: [...path, nb.id] });
+      const leg: MoveLeg = { from: cur, to: nb.id, type: nb.type, cost: edge.cost, notes: edge.notes };
+      best.set(nb.id, { cost: c, path: [...path, nb.id], legs: [...legs, leg] });
       open.push(nb.id);
     }
   }
-  for (const [id, { path }] of best) {
+  for (const [id, plan] of best) {
     if (id === start) continue;
     const room = STACK_LIMIT - unitsAt(state, id, side).length;
-    if (room >= units.length) result.set(id, path);
+    if (room >= units.length) result.set(id, { ...plan, mp, stop: moveStop(state, id, side) });
   }
   return result;
+}
+
+/** Nodes the given units can move to this action, with the path to each. */
+export function reachableNodes(state: GameState, unitIds: string[]): Map<string, string[]> {
+  return new Map([...movePlans(state, unitIds)].map(([id, plan]) => [id, plan.path]));
 }
 
 /** Enemy-occupied nodes adjacent to the given units' node. */

@@ -13,7 +13,9 @@ import {
   other,
   previewCombat,
   pursuersOf,
-  reachableNodes,
+  edgeLabel,
+  movePlans,
+  type MovePlan,
   repairTargets,
   retreatTargets,
   sideName,
@@ -196,10 +198,13 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const supplied = useMemo(() => ({ RU: suppliedNodes(state, 'RU'), UA: suppliedNodes(state, 'UA') }), [state]);
   const homeSupplied = useMemo(() => ({ RU: suppliedNodes(state, 'RU', true), UA: suppliedNodes(state, 'UA', true) }), [state]);
 
-  const moveTargets = useMemo(() => {
-    if (state.pending || selectionOk || dropMode || retreatMode) return new Set<string>();
-    return new Set(reachableNodes(state, selected).keys());
+  const plans = useMemo(() => {
+    if (state.pending || selectionOk || dropMode || retreatMode) return new Map<string, MovePlan>();
+    return movePlans(state, selected);
   }, [state, selected, selectionOk, dropMode, retreatMode]);
+  const moveTargets = useMemo(() => new Set(plans.keys()), [plans]);
+  const moveCosts = useMemo(() => new Map([...plans].map(([id, p]) => [id, p.cost])), [plans]);
+  const hoverPlan = hover ? plans.get(hover) : undefined;
 
   const attackSet = useMemo(() => {
     if (!state.pending && (selectionOk || dropMode || retreatMode)) return new Set<string>();
@@ -420,7 +425,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     const unknown = all.length - shown.length;
     const W = 220;
     const left = Math.min(Math.max(p.left + Math.max(22 * p.scale, 16), 8), p.width - W - 8);
-    const top = Math.min(Math.max(p.top - 20, 8), p.height - 140);
+    const top = Math.min(Math.max(p.top - 20, 8), p.height - (hoverPlan ? 140 + 18 * hoverPlan.legs.length + 50 : 140));
     return (
       <div className="unit-tip hover-tip" style={{ left, top, width: W }}>
         <h3>
@@ -438,6 +443,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </div>
         ))}
         {unknown > 0 && <div className="hint">{unknown === 1 ? 'An enemy unit' : `${unknown} enemy units`} out of sight</div>}
+        {hoverPlan && <MovePlanTip plan={hoverPlan} pursuitDice={pursuitDice} weather={state.weather} />}
       </div>
     );
   };
@@ -669,6 +675,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
           selectedNode={selectedNode}
           selectedUnits={activeSelection}
           moveTargets={moveTargets}
+          moveCosts={moveCosts}
+          moveRoute={hoverPlan?.path ?? null}
           attackTargets={attackSet}
           dropTargets={dropSet}
           onNodeClick={onNodeClick}
@@ -1108,6 +1116,37 @@ function HpCounter({ steps, max }: { steps: number; max: number }) {
       <span className="hp-num">
         {steps}/{max}
       </span>
+    </div>
+  );
+}
+
+/** Route, road-by-road costs and warnings for moving to a hovered location. */
+function MovePlanTip({ plan, pursuitDice, weather }: { plan: MovePlan; pursuitDice: number; weather: GameState['weather'] }) {
+  return (
+    <div className="move-plan">
+      <div className="total">
+        Move here: {plan.cost} of {plan.mp} MP
+      </div>
+      {plan.legs.map((leg) => (
+        <div key={leg.to} className="move-leg">
+          <span>
+            {edgeLabel(leg.type)} to {GRAPH.node(leg.to).name}
+            {leg.notes.length > 0 && <span className="why"> ({leg.notes.join(', ')})</span>}
+          </span>
+          <b>{leg.cost}</b>
+        </div>
+      ))}
+      {(weather === 'rain' || weather === 'mud') && (
+        <div className="move-stop">
+          {WEATHER_INFO[weather].label}: {WEATHER_INFO[weather].note.replace(/ ?Off-highway attacks.*$|; off-highway attacks.*$/, '.').replace(/\.\.$/, '.')}
+        </div>
+      )}
+      {plan.stop && <div className="move-stop">{plan.stop}</div>}
+      {pursuitDice > 0 && (
+        <div className="move-warn">
+          Leaving contact: {pursuitDice} free {pursuitDice === 1 ? 'shot' : 'shots'} at {PURSUIT_HIT_ROLL}+
+        </div>
+      )}
     </div>
   );
 }
