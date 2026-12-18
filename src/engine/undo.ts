@@ -40,6 +40,8 @@ function label(action: Action): string {
       return 'retreat';
     case 'endActivation':
       return "decision not to attack";
+    case 'finishStack':
+      return 'stack order';
     case 'pass':
       return 'pass';
     default:

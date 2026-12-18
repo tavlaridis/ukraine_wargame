@@ -4,6 +4,7 @@ import {
   airdropTargets,
   applyAction,
   attackTargets,
+  canActivate,
   checkVictory,
   inSupply,
   logisticsCost,
@@ -18,6 +19,7 @@ import { STACK_LIMIT } from './rules';
 import type { Action, GameState, Unit } from './types';
 
 const ids = (us: Unit[]) => us.map((u) => u.id);
+const getUnit = (s: GameState, id: string) => s.units.find((u) => u.id === id)!;
 
 describe('setup', () => {
   it('places every unit on a real node within stacking limits', () => {
@@ -64,6 +66,50 @@ describe('movement', () => {
     const group = unitsAt(s, 'khoiniki', 'RU').filter((u) => u.type === 'mech');
     s = applyAction(s, { type: 'move', unitIds: ids(group), to: 'chernobyl' });
     expect(s.actionsLeft.RU).toBe(6);
+    // The rest of the stack may still go elsewhere, so Russia keeps the turn.
+    expect(s.active).toBe('RU');
+    s = applyAction(s, { type: 'finishStack' });
+    expect(s.actionsLeft.RU).toBe(6);
+    expect(s.active).toBe('UA');
+  });
+
+  it('lets a stack split and move in different directions for one action', () => {
+    let s = newGame(1);
+    const stack = unitsAt(s, 'khoiniki', 'RU');
+    const [first, ...rest] = stack;
+    s = applyAction(s, { type: 'move', unitIds: [first.id], to: 'chernobyl' });
+    expect(s.actionsLeft.RU).toBe(6);
+    expect(s.activation).toEqual({ node: 'khoiniki', unitIds: ids(rest) });
+    expect(s.active).toBe('RU');
+    // Units elsewhere must wait until the stack is done.
+    const other = s.units.find((u) => u.side === 'RU' && u.node !== 'khoiniki' && u.node !== 'chernobyl')!;
+    expect(canActivate(s, [other.id])).toMatch(/Finish with the stack/);
+    // The second unit goes another way at no extra cost.
+    const next = rest[0];
+    const dest = [...reachableNodes(s, [next.id]).keys()].find((n) => n !== 'chernobyl' && n !== 'khoiniki')!;
+    s = applyAction(s, { type: 'move', unitIds: [next.id], to: dest });
+    if (s.pending) s = applyAction(s, { type: 'endActivation' });
+    expect(s.actionsLeft.RU).toBe(6);
+    expect(getUnit(s, first.id).node).toBe('chernobyl');
+    expect(getUnit(s, next.id).node).toBe(dest);
+    if (rest.length > 1) {
+      expect(s.activation?.unitIds).toEqual(ids(rest.slice(1)));
+      s = applyAction(s, { type: 'finishStack' });
+    }
+    expect(s.activation).toBeNull();
+    expect(s.active).toBe('UA');
+  });
+
+  it('closes the stack once its last unit has moved', () => {
+    let s = newGame(1);
+    const stack = unitsAt(s, 'khoiniki', 'RU');
+    for (const u of stack) {
+      const dest = [...reachableNodes(s, [u.id]).keys()].find((n) => n !== 'khoiniki')!;
+      s = applyAction(s, { type: 'move', unitIds: [u.id], to: dest });
+      if (s.pending) s = applyAction(s, { type: 'endActivation' });
+    }
+    expect(s.actionsLeft.RU).toBe(6);
+    expect(s.activation).toBeNull();
     expect(s.active).toBe('UA');
   });
 });

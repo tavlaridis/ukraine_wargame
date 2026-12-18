@@ -77,7 +77,8 @@ const STEPS: Step[] = [
     body: (
       <p>
         Green rings show where the selected units can reach today. Untick units in the unit panel on the right to send only some of them. Click a green
-        location to move. That uses one of your actions.
+        location to move. That uses one of your actions. If you left units behind, they can still head somewhere else in that same
+        action; press “Done, the rest stay” when the stack has finished.
       </p>
     ),
     task: { text: 'Move a stack to a green location.', done: (c) => ruDid(c, 'move', 'airdrop', 'attack') },
