@@ -271,18 +271,17 @@ function supplyPassable(state: GameState, node: string, side: Side): boolean {
 }
 
 /**
- * All nodes in supply for a side (BFS from its sources). Ukrainian-held major
- * cities are supply sources too, unless `homeOnly` asks for the nodes that can
- * still reach the western rear (used for encirclement).
+ * All nodes in supply for a side (BFS from its sources: Russian depots, the
+ * Ukrainian western rear). A Ukrainian-held major city also feeds its own
+ * garrison, but only the city itself: a pocket cut off from the west is out of
+ * supply even if Kharkiv or Dnipro sits inside it. `homeOnly` leaves the city
+ * garrisons out (used for encirclement and sieges).
  */
 export function suppliedNodes(state: GameState, side: Side, homeOnly = false): Set<string> {
   const dist = new Map<string, number>();
   const queue: string[] = [];
   for (const n of GRAPH.nodes.values()) {
-    const isSource =
-      side === 'RU'
-        ? n.tags.includes('supply_ru')
-        : n.tags.includes('supply_ua') || (!homeOnly && n.tags.includes('major_city') && state.control[n.id] === 'UA');
+    const isSource = side === 'RU' ? n.tags.includes('supply_ru') : n.tags.includes('supply_ua');
     if (isSource && supplyPassable(state, n.id, side)) {
       dist.set(n.id, 0);
       queue.push(n.id);
@@ -299,7 +298,13 @@ export function suppliedNodes(state: GameState, side: Side, homeOnly = false): S
       queue.push(nb.id);
     }
   }
-  return new Set(dist.keys());
+  const supplied = new Set(dist.keys());
+  if (side === 'UA' && !homeOnly) {
+    for (const n of GRAPH.nodes.values()) {
+      if (n.tags.includes('major_city') && state.control[n.id] === 'UA' && supplyPassable(state, n.id, side)) supplied.add(n.id);
+    }
+  }
+  return supplied;
 }
 
 export function inSupply(state: GameState, unit: Unit): boolean {

@@ -147,7 +147,7 @@ function HowToPlay() {
       <ul>
         <li>
           Russian units must be within {RU_SUPPLY_RANGE} links of a border depot; Ukrainian units need a path to the western
-          rear or a held major city. Supply cannot pass enemy units or enemy-held cities, so bypassed cities choke the advance.
+          rear. A held major city keeps only its own garrison supplied, so a pocket around Kharkiv or Dnipro is still cut off. Supply cannot pass enemy units or enemy-held cities, so bypassed cities choke the advance.
         </li>
         <li>Out-of-supply units cannot attack.</li>
         <li>

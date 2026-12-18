@@ -193,6 +193,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const selectionOk = state.pending ? null : canActivate(state, selected);
 
   const supplied = useMemo(() => ({ RU: suppliedNodes(state, 'RU'), UA: suppliedNodes(state, 'UA') }), [state]);
+  const homeSupplied = useMemo(() => ({ RU: suppliedNodes(state, 'RU', true), UA: suppliedNodes(state, 'UA', true) }), [state]);
 
   const moveTargets = useMemo(() => {
     if (state.pending || selectionOk || dropMode || retreatMode) return new Set<string>();
@@ -450,7 +451,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <ul className="unit-list">
             {state.pending.unitIds.map((id) => {
               const u = state.units.find((x) => x.id === id);
-              return u ? <UnitRow key={id} unit={u} checked selectable={false} inSupply={supplied[u.side].has(u.node)} onToggle={() => {}} /> : null;
+              return u ? <UnitRow key={id} unit={u} checked selectable={false} inSupply={supplied[u.side].has(u.node)}
+                encircled={!homeSupplied[u.side].has(u.node)} onToggle={() => {}} /> : null;
             })}
           </ul>
           <p className="hint">The units just moved next to the enemy. Click a red location to attack, or finish the action.</p>
@@ -479,6 +481,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
                 checked={selected.includes(u.id)}
                 selectable={yourTurn && u.side === state.active && !u.acted}
                 inSupply={supplied[u.side].has(u.node)}
+                encircled={!homeSupplied[u.side].has(u.node)}
                 onToggle={() => toggleUnit(u.id)}
               />
             ))}
@@ -1019,12 +1022,14 @@ function UnitRow({
   checked,
   selectable,
   inSupply,
+  encircled,
   onToggle,
 }: {
   unit: Unit;
   checked: boolean;
   selectable: boolean;
   inSupply: boolean;
+  encircled: boolean;
   onToggle: () => void;
 }) {
   const c = SIDE_COLOURS[unit.side];
@@ -1032,7 +1037,7 @@ function UnitRow({
     unit.acted && 'acted',
     unit.tired && 'tired',
     unit.dugIn && 'dug in',
-    !inSupply && 'OUT OF SUPPLY',
+    !inSupply ? 'OUT OF SUPPLY' : encircled && 'ENCIRCLED',
   ].filter(Boolean);
   return (
     <li className={`unit-row ${selectable ? '' : 'disabled'}`} onClick={selectable ? onToggle : undefined}>
