@@ -353,12 +353,12 @@ function Key() {
           </g>
         </svg>
         <ul>
-          <li>Top left: the formation's insignia.</li>
-          <li>Top middle: unit type (NATO-style symbol).</li>
-          <li>Middle: short name. A gold bar along the top means dug in.</li>
+          <li>Left: the formation's insignia.</li>
+          <li>Middle: unit type (NATO-style symbol).</li>
+          <li>A gold bar along the top means dug in.</li>
           <li>Right edge, top to bottom: attack, defence and movement points (A-D-MP). Attack and defence shrink as the unit loses steps, and attack halves when it is tired.</li>
           <li>Hanging off the bottom: hit points (strength steps), one segment each; grey segments are losses. The bar is green when healthy, orange when worn and red when nearly destroyed. At none left the unit is destroyed.</li>
-          <li>Hover a counter to lay its stack out as cards with full names.</li>
+          <li>Hover a counter to lay its stack out as cards with full unit names.</li>
         </ul>
       </div>
       <table className="oob">

@@ -19,7 +19,24 @@ export const SIDE_COLOURS = {
 };
 
 /** NATO-style unit-type symbol drawn inside a small frame. */
-export function TypeSymbol({ unit, x, y, w, h, stroke }: { unit: Unit; x: number; y: number; w: number; h: number; stroke: string }) {
+export function TypeSymbol({
+  unit,
+  x,
+  y,
+  w,
+  h,
+  stroke,
+  frame = true,
+}: {
+  unit: Unit;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  stroke: string;
+  /** Draw the NATO frame around the symbol; the map counters leave it off. */
+  frame?: boolean;
+}) {
   const cx = x + w / 2;
   const cy = y + h / 2;
   const cross = (
@@ -87,7 +104,7 @@ export function TypeSymbol({ unit, x, y, w, h, stroke }: { unit: Unit; x: number
   }
   return (
     <g>
-      <rect x={x} y={y} width={w} height={h} fill="none" stroke={stroke} strokeWidth={1} />
+      {frame && <rect x={x} y={y} width={w} height={h} fill="none" stroke={stroke} strokeWidth={1} />}
       {inner}
     </g>
   );
@@ -206,7 +223,6 @@ export function currentStats(unit: Unit) {
 }
 
 const STAT_X = 42; // left edge of the A-D-MP column
-const NAME_Y = COUNTER_H - 6; // baseline of the short name
 
 /** Memoised: a unit only changes when an action is played, not on hover. */
 export const Counter = memo(function Counter({
@@ -231,7 +247,6 @@ export const Counter = memo(function Counter({
     : { transform: `translate(${x},${y})` };
   const cur = currentStats(unit);
   const stats = [cur.attack, cur.defence, cur.mp];
-  const labelW = STAT_X - 4;
   const pipGap = 1;
   const pipW = (COUNTER_W - 2 - pipGap * (unit.maxSteps - 1)) / unit.maxSteps;
   const hp = hpColour(unit.steps, unit.maxSteps);
@@ -262,19 +277,9 @@ export const Counter = memo(function Counter({
         strokeWidth={selected ? 2.5 : 1.2}
       />
       {unit.dugIn && <rect x={1.5} y={1.2} width={STAT_X - 3} height={1.8} fill="#e0b83a" />}
-      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={5} s={13} />}
-      <TypeSymbol unit={unit} x={19} y={6} w={17} h={11} stroke={c.text} />
-      <text
-        x={2 + labelW / 2}
-        y={NAME_Y}
-        fontSize={7}
-        textAnchor="middle"
-        fill={c.text}
-        fontWeight={700}
-        {...(unit.short.length > 7 ? { textLength: labelW, lengthAdjust: 'spacingAndGlyphs' } : {})}
-      >
-        {unit.short}
-      </text>
+      {/* just the two symbols: formation insignia and unit type; the name is in the hover tooltip */}
+      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={(COUNTER_H - 15) / 2} s={15} />}
+      <TypeSymbol unit={unit} x={21} y={(COUNTER_H - 13) / 2} w={17} h={13} stroke={c.text} frame={false} />
       {/* attack, defence, movement: top to bottom down the right edge */}
       <line x1={STAT_X - 1.5} y1={3} x2={STAT_X - 1.5} y2={COUNTER_H - 3} stroke={c.text} strokeOpacity={0.45} strokeWidth={0.6} />
       {stats.map((v, i) => (

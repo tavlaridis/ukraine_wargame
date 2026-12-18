@@ -73,8 +73,8 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          Each counter is a real formation: its own insignia top left, a NATO symbol for its type (an oval for tanks, a cross for
-          infantry) and its short name. Red is Russia, blue is Ukraine.
+          Each counter is a real formation: its own insignia on the left and a NATO symbol for its type (an oval for tanks, a cross for
+          infantry). Hover it for the unit's name. Red is Russia, blue is Ukraine.
         </p>
         <p>
           Down the right edge are its attack, defence and movement points (A-D-MP), and hanging off the bottom its hit points
