@@ -15,7 +15,7 @@ All rules, art and data here are our own.
 
 - **Kyiv** = the Kyiv city node(s). Russia must occupy them, not merely surround them.
 - **Coastline cut** = Russia controls every node tagged `port`: Izmail, Odesa, Mykolaiv, Kherson, Berdiansk, Mariupol (Odesa is the hard one, which is the point).
-- **Donetsk/Luhansk** = a set of objective nodes in each oblast (Starobilsk, Sievierodonetsk, Lysychansk, Sloviansk, Kramatorsk, Bakhmut). Mariupol counts only as a port, not as a Donbas objective (Angelo, 16 Dec 2026), so Russia can win through Kyiv without first taking the city that held out until May. Russia starts holding the 2014 separatist areas.
+- **Donetsk/Luhansk** = a set of objective nodes in each oblast (Starobilsk, Sievierodonetsk, Lysychansk, Popasna, Bakhmut, Sloviansk, Kramatorsk, Kostiantynivka; Popasna and Kostiantynivka added 18 Dec 2026). Volnovakha was tested as an objective and left out: covered by the Mariupol garrison, it stalled Russia the way Mariupol did. Mariupol counts only as a port, not as a Donbas objective (Angelo, 16 Dec 2026), so Russia can win through Kyiv without first taking the city that held out until May. Russia starts holding the 2014 separatist areas.
 - Optional later: a **points tiebreak** (cities held, units destroyed) so a narrow Ukrainian survival and a rout read differently.
 
 ## 1a. Design intent: a race before the front hardens

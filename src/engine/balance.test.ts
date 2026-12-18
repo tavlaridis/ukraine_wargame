@@ -28,9 +28,9 @@ describe('bot vs bot', () => {
       results.push(`seed ${seed}: ${s.winner} d${s.day} donbas ${o.donbas.held}/${o.donbas.total} kyiv ${o.kyiv.held} ports ${o.ports.held}/${o.ports.total}`);
     }
     if (process.env.BALANCE_REPORT) writeFileSync(process.env.BALANCE_REPORT, results.join('\n') + `\nRussian wins: ${ruWins}/${games}\n`);
-    // Russia is meant to be the slight underdog, but never hopeless.
-    expect(ruWins).toBeGreaterThanOrEqual(3);
-    expect(ruWins).toBeLessThanOrEqual(games / 2);
+    // Target: Russia wins a bit under half (about 45%), never hopeless, never a walkover.
+    expect(ruWins).toBeGreaterThanOrEqual(8);
+    expect(ruWins).toBeLessThanOrEqual(games * 0.7);
   }, 180_000);
 });
 

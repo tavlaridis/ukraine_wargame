@@ -13,6 +13,7 @@ import {
   CPU_ACTION_BONUS,
   HEAVY,
   INITIATIVE_DRIFT_DAYS,
+  OPENING_STRIKE_ACTIONS,
   LAST_DAY,
   DEMOLITION_CHARGES,
   DEMOLITION_FIRST_DAY,
@@ -123,7 +124,8 @@ export function logFor(state: GameState, viewer: Side | null): LogEntry[] {
 function setDailyActions(state: GameState) {
   const base = WEATHER_INFO[state.weather].actions;
   state.actionsLeft = {
-    RU: base + Math.max(0, state.initiative),
+    // Day 1: the planned opening strike adds Russian actions before Ukraine can react.
+    RU: base + Math.max(0, state.initiative) + (state.day === 1 ? OPENING_STRIKE_ACTIONS : 0),
     UA: base + Math.max(0, -state.initiative),
   };
   // Difficulty: the computer gets one action a day more (hard) or fewer (easy).

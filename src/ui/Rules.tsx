@@ -15,6 +15,7 @@ import {
   REPAIR_COST,
   RU_AIR_RECON_RANGE,
   INITIATIVE_DRIFT_DAYS,
+  OPENING_STRIKE_ACTIONS,
   LAST_DAY,
   PURSUIT_HIT_ROLL,
   RU_SUPPLY_RANGE,
@@ -98,6 +99,9 @@ function HowToPlay() {
           The side with the initiative gets +1 action per point. It starts at Russia +3. Taking cities and destroying units
           pull it your way; failed attacks, losses and supply problems push it away. It drifts toward Ukraine on days{' '}
           {INITIATIVE_DRIFT_DAYS.join(', ')} as the shock wears off.
+        </li>
+        <li>
+          Opening strike: on day 1 Russia gets {OPENING_STRIKE_ACTIONS} extra actions, the planned first blow before Ukraine can react.
         </li>
       </ul>
       <h3>Movement</h3>

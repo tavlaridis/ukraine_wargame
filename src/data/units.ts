@@ -117,6 +117,10 @@ export const SETUP: Placement[] = [
   RU('horlivka', DONBAS, T('3rd "Berkut" Motor Rifle Brigade (DPR)', '3 Bde DPR', P.ruProxyBde, B('hex', R.black, R.gold, 'D3'))),
   RU('donetsk', DONBAS, T('5th "Oplot" Motor Rifle Brigade (DPR)', '5 Bde DPR', P.ruProxyBde, B('hex', R.white, R.black, 'D5'))),
   RU('novoazovsk', DONBAS, T('9th Marine Assault Regiment (DPR)', '9 Rgt DPR', P.ruProxyBde, B('circle', R.blue, R.gold, 'D9'))),
+  // Extra Donbas formations for the eight-objective Donbas (balance: Russia needs strength there too).
+  RU('millerovo', DONBAS, T('Wagner Group assault detachments', 'Wagner', P.ruDiv, B('hex', R.black, R.red, 'W'))),
+  RU('novoazovsk', DONBAS, T('"Sparta" Battalion (DPR)', 'Sparta', P.ruProxyBde, B('hex', R.gold, R.black, 'Sp'))),
+  RU('rostov', DONBAS, T('"Somalia" Battalion (DPR)', 'Somalia', P.ruProxyBde, B('hex', R.green, R.gold, 'So'))),
 
   // ---- Ukraine: thin peacetime garrisons, caught by surprise. Kyiv
   UA('kyiv', 'Kyiv', T('4th Rapid Reaction Brigade (National Guard)', '4 RRB', P.uaGuard, B('circle', U.green, U.yellow, '4'))),

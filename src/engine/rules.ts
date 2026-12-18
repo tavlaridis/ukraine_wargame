@@ -8,6 +8,8 @@ export const AIRDROP_RANGE = 3; // edges an air assault can jump
 export const AIRFIELD_DROP_RANGE = 5; // edges an air assault can jump onto an airfield
 export const WESTERN_AID_DAY = 6;
 export const INITIATIVE_DRIFT_DAYS = [4, 8, 11];
+/** Opening strike: extra Russian actions on day 1 only, the planned invasion's first blow. */
+export const OPENING_STRIKE_ACTIONS = 2;
 
 // Russian Logistics pool. Attacks on targets further than LOGISTICS_FREE_RANGE
 // roads from a Russian depot cost points; beyond LOGISTICS_FAR_RANGE they cost double.
