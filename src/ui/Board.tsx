@@ -178,8 +178,8 @@ export function Board({
           const n = GRAPH.node(id);
           return (
             <g key={`mp-${id}`} className="mp-badge" pointerEvents="none" transform={`translate(${n.x + 36},${n.y})`}>
-              <rect x={-17} y={-9} width={34} height={18} rx={9} />
-              <text y={4.5} textAnchor="middle">
+              <rect x={-17} y={-9} width={34} height={18} rx={9} fill="#1b5e20" stroke="#fff" strokeWidth={1.5} />
+              <text y={4.5} textAnchor="middle" fill="#fff" fontSize={11} fontWeight="bold" fontFamily="system-ui, sans-serif">
                 {cost} MP
               </text>
             </g>
