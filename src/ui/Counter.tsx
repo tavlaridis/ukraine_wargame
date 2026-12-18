@@ -219,7 +219,8 @@ export function currentStats(unit: Unit) {
   };
 }
 
-const STAT_X = 42; // left edge of the A-D-MP column
+/** The NATO symbol is drawn at its usual 17 × 11 and scaled up to fill the card. */
+const SYMBOL_SCALE = 1.6;
 
 /** Memoised: a unit only changes when an action is played, not on hover. */
 export const Counter = memo(function Counter({
@@ -243,7 +244,6 @@ export const Counter = memo(function Counter({
     ? { style: { transform: `translate(${x}px, ${y}px)` }, className: 'counter moving' }
     : { transform: `translate(${x},${y})` };
   const cur = currentStats(unit);
-  const stats = [cur.attack, cur.defence, cur.mp];
   const pipGap = 1;
   const pipW = (COUNTER_W - 2 - pipGap * (unit.maxSteps - 1)) / unit.maxSteps;
   const hp = hpColour(unit.steps, unit.maxSteps);
@@ -273,24 +273,23 @@ export const Counter = memo(function Counter({
         stroke={selected ? '#fff' : c.edge}
         strokeWidth={selected ? 2.5 : 1.2}
       />
-      {/* just the two symbols: formation insignia and unit type; name and status are in the hover tooltip */}
-      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={(COUNTER_H - 15) / 2} s={15} />}
-      <TypeSymbol unit={unit} x={21} y={(COUNTER_H - 13) / 2} w={17} h={13} stroke={c.text} />
-      {/* attack, defence, movement: top to bottom down the right edge */}
-      {stats.map((v, i) => (
-        <text
-          key={i}
-          x={(STAT_X + COUNTER_W - 1) / 2}
-          y={10 + i * 9.5}
-          fontSize={8}
-          textAnchor="middle"
-          fontWeight={800}
-          fill={c.text}
-          fontFamily="system-ui, sans-serif"
-        >
-          {v}
-        </text>
-      ))}
+      {/* insignia top left, attack-defence top right, and the unit type large in the middle;
+          name, movement and status are in the hover tooltip */}
+      {unit.badge && <BadgeIcon badge={unit.badge} x={2.5} y={2.5} s={11} />}
+      <text
+        x={COUNTER_W - 3}
+        y={10.5}
+        fontSize={9}
+        textAnchor="end"
+        fontWeight={800}
+        fill={c.text}
+        fontFamily="system-ui, sans-serif"
+      >
+        {cur.attack}-{cur.defence}
+      </text>
+      <g transform={`translate(${(COUNTER_W - 17 * SYMBOL_SCALE) / 2},${COUNTER_H - 11 * SYMBOL_SCALE - 2.5}) scale(${SYMBOL_SCALE})`}>
+        <TypeSymbol unit={unit} x={0} y={0} w={17} h={11} stroke={c.text} />
+      </g>
     </g>
   );
 });

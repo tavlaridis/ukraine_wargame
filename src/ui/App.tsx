@@ -451,6 +451,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
                     <Counter unit={u} x={0} y={0} />
                   </svg>
                   <div className="tip-card-name">{u.name}</div>
+                  <div className="tip-card-mp">Moves {u.mp} MP</div>
                   {status && <div className="tip-card-status">{status}</div>}
                   {alert && <div className="tip-card-alert">{alert}</div>}
                 </div>
