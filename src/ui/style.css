@@ -108,6 +108,7 @@ table.oob td { padding: 3px 6px; border-bottom: 1px solid #eee3c9; vertical-alig
 table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .mini-counter { display: block; }
 .key-counter { display: flex; gap: 20px; align-items: center; }
+.key-counter svg { flex-shrink: 0; }
 .tabs button.on, .tabs button.on:hover:not(:disabled) { background: #5b4a2c; color: #fff; border-color: #5b4a2c; }
 
 /* Milestone 3: logistics, bridges, war diary, odds table, replay */
@@ -241,7 +242,14 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .hint .o { color: #ef6c00; font-weight: 700; }
 .hover-tip { pointer-events: none; padding: 6px 8px; font-size: 12px; }
 .hover-tip h3 { margin: 0 0 4px; font-size: 12px; }
-.tip-unit { display: flex; align-items: center; gap: 6px; }
+.tip-unit { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+.tip-unit + .tip-unit { border-top: 1px solid #e6dcc4; }
+.tip-body { flex: 1; min-width: 0; }
+.tip-name { font-weight: 600; line-height: 1.2; }
+.tip-stats { color: #555; font-size: 11px; line-height: 1.3; }
+.tip-stats b { color: #222; }
+.tip-full { color: #b26a00; }
+.tip-tags { color: #8a5a00; }
 .tip-unit .swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
 .tip-hp { margin-left: auto; color: #555; }
 

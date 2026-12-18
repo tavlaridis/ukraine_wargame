@@ -339,7 +339,9 @@ const TYPE_NAMES: Record<Unit['type'], string> = {
 };
 
 function Key() {
-  const sample = makeUnit('k', SETUP[9]);
+  const base = makeUnit('k', SETUP[9]);
+  // One step lost, so the key shows a hollow box and lowered attack and defence.
+  const sample = { ...base, steps: base.maxSteps - 1 };
   return (
     <>
       <h2>Map and counter key</h2>
@@ -353,8 +355,10 @@ function Key() {
         <ul>
           <li>Top left: the formation's insignia.</li>
           <li>Top middle: unit type (NATO-style symbol).</li>
-          <li>Right edge: strength steps; hollow boxes are losses.</li>
-          <li>Bottom: short name. A "T" means tired; a gold bar means dug in.</li>
+          <li>Middle: short name. A gold bar along the top means dug in.</li>
+          <li>Right edge, top to bottom: attack, defence and movement points (A-D-MP). Attack and defence shrink as the unit loses steps, and attack halves when it is tired; a lowered value is printed in red on a white box.</li>
+          <li>Bottom: strength steps (hit points); hollow boxes are losses. At none left the unit is destroyed.</li>
+          <li>Hover a counter for its full name, status and exact strength.</li>
         </ul>
       </div>
       <table className="oob">

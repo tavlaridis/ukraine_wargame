@@ -1,8 +1,8 @@
 import { memo } from 'react';
 import type { Badge, Side, Unit } from '../engine/types';
 
-export const COUNTER_W = 46;
-export const COUNTER_H = 32;
+export const COUNTER_W = 54;
+export const COUNTER_H = 36;
 
 export const SIDE_COLOURS = {
   RU: { fill: '#9e3b2f', edge: '#5c1d16', text: '#fbeee6' },
@@ -186,6 +186,19 @@ export function BadgeIcon({ badge, x, y, s }: { badge: Badge; x: number; y: numb
   );
 }
 
+/** Current attack and defence: both scale with remaining steps, and a tired unit attacks at half. */
+export function currentStats(unit: Unit) {
+  const f = unit.steps / unit.maxSteps;
+  return {
+    attack: Math.round(unit.attack * f * (unit.tired ? 0.5 : 1)),
+    defence: Math.round(unit.defence * f),
+    mp: unit.mp,
+  };
+}
+
+const STAT_X = 41; // left edge of the A-D-MP column
+const PIP_Y = COUNTER_H - 6; // top of the strength row along the bottom
+
 /** Memoised: a unit only changes when an action is played, not on hover. */
 export const Counter = memo(function Counter({
   unit,
@@ -207,8 +220,17 @@ export const Counter = memo(function Counter({
   const place = animate
     ? { style: { transform: `translate(${x}px, ${y}px)` }, className: 'counter moving' }
     : { transform: `translate(${x},${y})` };
+  const cur = currentStats(unit);
+  const stats: [number, number][] = [
+    [cur.attack, unit.attack],
+    [cur.defence, unit.defence],
+    [cur.mp, unit.mp],
+  ];
+  const labelW = STAT_X - 4;
+  const pipGap = 1.5;
+  const pipW = (COUNTER_W - 6 - pipGap * (unit.maxSteps - 1)) / unit.maxSteps;
   return (
-    <g {...place} opacity={faded ? 0.55 : 1}>
+    <g {...place} opacity={faded ? 0.55 : 1} data-unit={unit.id}>
       <rect
         width={COUNTER_W}
         height={COUNTER_H}
@@ -217,21 +239,48 @@ export const Counter = memo(function Counter({
         stroke={selected ? '#fff' : c.edge}
         strokeWidth={selected ? 2.5 : 1.2}
       />
-      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={3} s={14} />}
-      <TypeSymbol unit={unit} x={20} y={4} w={17} h={11} stroke={c.text} />
-      {/* strength pips, top to bottom down the right edge */}
-      {Array.from({ length: unit.maxSteps }, (_, i) => (
-        <rect key={i} x={40} y={4 + i * 4.2} width={3.4} height={3.2} fill={i < unit.steps ? c.text : 'none'} stroke={c.text} strokeWidth={0.5} />
-      ))}
-      <text x={COUNTER_W / 2} y={27} fontSize={7.5} textAnchor="middle" fill={c.text} fontWeight={700}>
+      {unit.dugIn && <rect x={1.5} y={1.2} width={STAT_X - 3} height={1.8} fill="#e0b83a" />}
+      {unit.badge && <BadgeIcon badge={unit.badge} x={3} y={3.5} s={12} />}
+      <TypeSymbol unit={unit} x={18} y={4.5} w={17} h={10} stroke={c.text} />
+      <text
+        x={2 + labelW / 2}
+        y={PIP_Y - 3}
+        fontSize={7}
+        textAnchor="middle"
+        fill={c.text}
+        fontWeight={700}
+        {...(unit.short.length > 7 ? { textLength: labelW, lengthAdjust: 'spacingAndGlyphs' } : {})}
+      >
         {unit.short}
       </text>
-      {unit.tired && (
-        <text x={COUNTER_W - 2} y={COUNTER_H - 1.5} fontSize={6} textAnchor="end" fill="#fff">
-          T
-        </text>
-      )}
-      {unit.dugIn && <rect x={1} y={COUNTER_H - 3} width={COUNTER_W - 2} height={2} fill="#c9a227" />}
+      {/* attack, defence, movement: top to bottom down the right edge */}
+      <line x1={STAT_X - 1.5} y1={3} x2={STAT_X - 1.5} y2={PIP_Y - 1.5} stroke={c.text} strokeOpacity={0.45} strokeWidth={0.6} />
+      {stats.map(([v, full], i) => {
+        const cx = (STAT_X + COUNTER_W - 1) / 2;
+        const low = v < full; // weakened by losses or tiredness: printed reversed, on a light chip
+        return (
+          <g key={i}>
+            {low && <rect x={cx - 5} y={3.4 + i * 7.6} width={10} height={6.8} rx={1.5} fill="#fff" />}
+            <text x={cx} y={9 + i * 7.6} fontSize={7.5} textAnchor="middle" fontWeight={800} fill={low ? '#b71c1c' : c.text} fontFamily="system-ui, sans-serif">
+              {v}
+            </text>
+          </g>
+        );
+      })}
+      {/* strength steps (hit points) along the bottom: filled = left, hollow = lost */}
+      {Array.from({ length: unit.maxSteps }, (_, i) => (
+        <rect
+          key={`s${i}`}
+          x={3 + i * (pipW + pipGap)}
+          y={PIP_Y}
+          width={pipW}
+          height={3.6}
+          rx={0.8}
+          fill={i < unit.steps ? c.text : 'none'}
+          stroke={c.text}
+          strokeWidth={0.6}
+        />
+      ))}
     </g>
   );
 });
