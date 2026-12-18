@@ -35,7 +35,7 @@ describe('map data', () => {
     expect(tagged('kyiv')).toEqual(['kyiv']);
     expect(tagged('port')).toEqual(['berdiansk', 'izmail', 'kherson', 'mariupol', 'mykolaiv', 'odesa']);
     expect(tagged('donbas')).toEqual(
-      ['bakhmut', 'kramatorsk', 'lysychansk', 'sievierodonetsk', 'sloviansk', 'starobilsk'].sort(),
+      ['bakhmut', 'kostiantynivka', 'kramatorsk', 'lysychansk', 'popasna', 'sievierodonetsk', 'sloviansk', 'starobilsk'].sort(),
     );
   });
 

@@ -149,7 +149,7 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          The sides take turns, one action each. How many actions each side gets depends on the <b>weather</b> and on <b>initiative</b>.
+          The sides take turns, one action each. How many actions each side gets depends on the <b>weather</b> and on <b>initiative</b>, and Russia gets extra actions on day 1 for its opening strike.
           The weather card lists today's effects and the odds for tomorrow; clear frozen ground is best, the spring mud is worst. Failed
           Russian attacks push initiative toward Ukraine.
         </p>

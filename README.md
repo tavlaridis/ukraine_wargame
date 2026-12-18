@@ -13,10 +13,10 @@ The game lasts 14 days, one turn per day, from 24 February to 9 March 2022.
 
 | Side | Wins if… |
 |---|---|
-| **Russia** | At any dusk it holds **all six Donetsk and Luhansk objectives** (Starobilsk, Sievierodonetsk, Lysychansk, Sloviansk, Kramatorsk, Bakhmut) **and** either **Kyiv** or **every Ukrainian port** (the coastline is cut). The game ends at once. |
+| **Russia** | At any dusk it holds **all eight Donetsk and Luhansk objectives** (Starobilsk, Sievierodonetsk, Lysychansk, Popasna, Bakhmut, Sloviansk, Kramatorsk, Kostiantynivka) **and** either **Kyiv** or **every Ukrainian port** (the coastline is cut). The game ends at once. |
 | **Ukraine** | Russia has not done that by the end of day 14. Like the Allies in the Ardennes, Ukraine wins by holding on. |
 
-Russia starts with the bigger, organised army and the initiative. Ukraine starts
+Russia starts with the bigger, organised army, the initiative and an opening strike (extra actions on day 1). Ukraine starts
 thin and surprised, and its brigades arrive day by day. Russia has to break
 through before those reinforcements and the shift in initiative turn the war
 into an attrition battle it cannot win in two weeks.
