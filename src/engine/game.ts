@@ -1019,6 +1019,8 @@ function resolveCombat(state: GameState, unitIds: string[], target: string) {
         d.node = to;
         d.dugIn = false;
         delete d.digInDay;
+        // Driven onto empty enemy-held ground, the unit holds it, as if it had moved there.
+        takeControl(state, to, d.side);
         retreated = true;
         steps.push({ kind: 'retreat', side: d.side, unitId: d.id, name: d.name, to });
         log(state, `${d.short} retreats to ${GRAPH.node(to).name}.`);
