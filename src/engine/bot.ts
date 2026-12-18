@@ -24,6 +24,7 @@ import {
   attackTargets,
   canDigIn,
   demolishTargets,
+  expectedPursuitLoss,
   holdColumn,
   isEncircled,
   other,
@@ -35,6 +36,9 @@ import {
 } from './game';
 import { CRT } from './rules';
 import type { Action, Difficulty, GameState, Side, Unit } from './types';
+
+/** What the bot thinks one step lost to a free hit on leaving contact is worth. */
+const PURSUIT_STEP_COST = 2;
 
 // ---------------------------------------------------------------------------
 // Static map facts
@@ -274,6 +278,8 @@ function botRussia(state: GameState): Action {
       const units = ids.map((id) => stack.find((u) => u.id === id)!);
       const power = units.reduce((s, u) => s + attackOf(u), 0);
       const weight = Math.min(1.5, power / 10);
+      // Pulling out of contact draws free hits from every enemy next door.
+      const pursuitCost = expectedPursuitLoss(state, node, 'RU') * PURSUIT_STEP_COST;
 
       if (supplied.has(node)) {
         for (const t of attackTargets(state, ids)) {
@@ -285,7 +291,7 @@ function botRussia(state: GameState): Action {
 
       for (const [dest, path] of reachableNodes(state, ids)) {
         if (!supplied.has(dest)) continue;
-        let score = (pot.get(dest)! - pot.get(node)!) * weight;
+        let score = (pot.get(dest)! - pot.get(node)!) * weight - pursuitCost;
         for (const n of path.slice(1)) score += ruValue(state, n) * 0.6;
         score -= holdCost(ids.length);
         // Close the ring around a city Russia cannot storm.
@@ -437,7 +443,7 @@ function botUkraine(state: GameState): Action {
         }
       }
 
-      const leave = leaveCost(ids);
+      const leave = leaveCost(ids) + expectedPursuitLoss(state, node, 'UA') * PURSUIT_STEP_COST;
       for (const [dest, path] of reachableNodes(state, ids)) {
         const destUnits = [...(garrison.get(dest) ?? []), ...units];
         const before = need.get(dest)!;

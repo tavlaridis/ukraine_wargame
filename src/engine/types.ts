@@ -122,6 +122,8 @@ export interface CombatReport {
   captured: boolean;
   modifiers: string[];
   logisticsCost: number;
+  /** Retreat only: every free-hit die rolled, one per enemy location next to the one left. attackerSide is the retreating side. */
+  pursuitRolls?: number[];
   /** Results on the odds column for rolls 1 to 6: [attacker losses, defender losses, defender retreats]. */
   columnResults?: [number, number, 0 | 1][];
   /** The units as they stood before the battle. */

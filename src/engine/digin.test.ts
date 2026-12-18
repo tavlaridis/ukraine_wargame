@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, attackTargets, canDigIn, newGame, reachableNodes, retreatTargets, unitsAt } from './game';
+import { applyAction, attackTargets, canDigIn, newGame, pursuersOf, reachableNodes, retreatTargets, unitsAt } from './game';
+import { PURSUIT_HIT_ROLL } from './rules';
 import type { GameState, Side } from './types';
 
 const ids = (s: GameState, node: string, side: Side) => unitsAt(s, node, side).map((u) => u.id);
@@ -84,11 +85,53 @@ describe('retreat', () => {
     s = applyAction(s, { type: 'retreat', unitIds: kharkiv, to: targets[0] });
     expect(s.actionsLeft.UA).toBe(actions - 1);
     for (const id of kharkiv) {
-      const u = s.units.find((x) => x.id === id)!;
+      const u = s.units.find((x) => x.id === id);
+      if (!u) continue; // destroyed by the free hits
       expect(u.node).toBe(targets[0]);
       expect(u.dugIn).toBe(false);
       expect(u.acted).toBe(true);
     }
+  });
+
+  it('draws a free hit from every enemy location next door', () => {
+    let seen = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      let s = applyAction(newGame(seed, { fog: false, cpu: null }), { type: 'pass' });
+      const kharkiv = ids(s, 'kharkiv', 'UA');
+      const pursuers = pursuersOf(s, 'kharkiv', 'UA');
+      expect(pursuers.length).toBeGreaterThan(0);
+      const stepsBefore = s.units.filter((u) => kharkiv.includes(u.id)).reduce((n, u) => n + u.steps, 0);
+      s = applyAction(s, { type: 'retreat', unitIds: kharkiv, to: retreatTargets(s, kharkiv)[0] });
+      const c = s.lastCombat!;
+      expect(c.kind).toBe('retreat');
+      expect(c.attackerSide).toBe('UA'); // the retreating side
+      expect(c.target).toBe('kharkiv');
+      expect(c.pursuitRolls).toHaveLength(pursuers.length);
+      const hits = c.pursuitRolls!.filter((r) => r >= PURSUIT_HIT_ROLL).length;
+      expect(c.attackerLosses).toBe(hits);
+      expect(c.steps!.filter((x) => x.kind === 'roll')).toHaveLength(pursuers.length);
+      expect(c.steps!.filter((x) => x.kind === 'loss')).toHaveLength(Math.min(hits, stepsBefore));
+      const stepsAfter = s.units.filter((u) => kharkiv.includes(u.id)).reduce((n, u) => n + u.steps, 0);
+      expect(stepsBefore - stepsAfter).toBe(hits);
+      if (hits > 0) seen++;
+    }
+    // Over a dozen games, at least one retreat is caught.
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('also applies to an ordinary move out of contact, but not to moves away from the front', () => {
+    let s = uaTurn();
+    const kharkiv = ids(s, 'kharkiv', 'UA');
+    const dest = [...reachableNodes(s, kharkiv).keys()][0];
+    const rng = s.rng;
+    const moved = applyAction(s, { type: 'move', unitIds: kharkiv, to: dest });
+    expect(moved.lastCombat?.kind).toBe('retreat');
+    expect(moved.rng).not.toBe(rng);
+
+    const rear = s.units.find((u) => u.side === 'UA' && pursuersOf(s, u.node, 'UA').length === 0 && reachableNodes(s, [u.id]).size > 0)!;
+    const quiet = applyAction(s, { type: 'move', unitIds: [rear.id], to: [...reachableNodes(s, [rear.id]).keys()][0] });
+    expect(quiet.lastCombat).toBeNull();
+    expect(quiet.rng).toBe(s.rng);
   });
 
   it('is not offered away from the enemy', () => {

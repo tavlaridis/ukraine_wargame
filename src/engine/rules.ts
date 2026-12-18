@@ -32,6 +32,12 @@ export const REPAIR_COST = 1;
  * from dusk of day N + DIG_IN_DAYS, if they have not moved or attacked since.
  */
 export const DIG_IN_DAYS = 1;
+/**
+ * Free hit on units that leave a location next to the enemy (by retreat order
+ * or by moving off): every enemy-held location next to it rolls one die, and
+ * each roll of PURSUIT_HIT_ROLL or more costs the departing stack a step.
+ */
+export const PURSUIT_HIT_ROLL = 5;
 export const CPU_ACTION_BONUS = { easy: -1, normal: 0, hard: 1 } as const;
 
 

@@ -12,6 +12,7 @@ import {
   objectiveStatus,
   other,
   previewCombat,
+  pursuersOf,
   reachableNodes,
   repairTargets,
   retreatTargets,
@@ -21,7 +22,7 @@ import {
   visibleNodes,
 } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { CRT, DATES, DIG_IN_DAYS, LAST_DAY, LOGISTICS_MAX, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { CRT, DATES, DIG_IN_DAYS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
 import type { Action, CombatReport, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
@@ -436,6 +437,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const readyHere = ownHere.filter((u) => !u.acted);
   const diggers = yourTurn && panelNode && !state.pending ? canDigIn(state, (selected.length ? selected : ownHere.map((u) => u.id))) : [];
   const canRetreat = yourTurn && !state.pending && !selectionOk && retreatTargets(state, selected).length > 0;
+  // Free hits the selected units would draw by leaving contact (move or retreat).
+  const selectedUnit = selected.length ? state.units.find((u) => u.id === selected[0]) : undefined;
+  const pursuitDice = yourTurn && !state.pending && !selectionOk && selectedUnit ? pursuersOf(state, selectedUnit.node, selectedUnit.side).length : 0;
   const groupMp = selected.length ? Math.min(...selected.map((id) => state.units.find((u) => u.id === id)?.mp ?? 0)) : 0;
 
   const unitPanel = (
@@ -572,6 +576,12 @@ function Game({ openEditor }: { openEditor: () => void }) {
                 ))}
               </div>
               {retreatMode && <p className="hint">Click an <span className="o">orange</span> location to pull back to.</p>}
+              {pursuitDice > 0 && !dropMode && (
+                <p className="hint">
+                  Leaving here draws {pursuitDice} free-hit {pursuitDice === 1 ? 'die' : 'dice'} from the enemy next door: each{' '}
+                  {PURSUIT_HIT_ROLL}+ costs a step.
+                </p>
+              )}
               {dropMode && <p className="hint">Click an <span className="o">orange</span> location for the air assault.</p>}
               {ownHere.some((u) => u.digInDay !== undefined) && (
                 <p className="hint">Digging in: dug in from dusk on day {Math.min(...ownHere.filter((u) => u.digInDay !== undefined).map((u) => u.digInDay! + DIG_IN_DAYS))}, if they stay put.</p>
@@ -733,15 +743,30 @@ function Game({ openEditor }: { openEditor: () => void }) {
 
         {state.lastCombat && !battle && (
           <section className="combat fresh" key={`combat-${state.history.length}`}>
-            <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
-            <div>
-              {state.lastCombat.attack} vs {state.lastCombat.defence}, column {state.lastCombat.column}, rolled{' '}
-              <span className="die roll">{state.lastCombat.roll}</span>
-            </div>
-            <div>
-              Attacker loses {state.lastCombat.attackerLosses}, defender loses {state.lastCombat.defenderLosses}
-              {state.lastCombat.captured ? '. Position taken.' : state.lastCombat.retreated ? '. Defender retreats.' : '. The line holds.'}
-            </div>
+            {state.lastCombat.kind === 'retreat' ? (
+              <>
+                <h3>Retreat from {GRAPH.node(state.lastCombat.target).name}</h3>
+                <div>
+                  Free hits rolled{' '}
+                  {(state.lastCombat.pursuitRolls ?? [state.lastCombat.roll]).map((r, i) => (
+                    <span key={i} className="die roll">{r}</span>
+                  ))}{' '}
+                  ({state.lastCombat.column} hits): {state.lastCombat.attackerLosses ? `−${state.lastCombat.attackerLosses} step${state.lastCombat.attackerLosses > 1 ? 's' : ''}` : 'no losses'}.
+                </div>
+              </>
+            ) : (
+              <>
+                <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
+                <div>
+                  {state.lastCombat.attack} vs {state.lastCombat.defence}, column {state.lastCombat.column}, rolled{' '}
+                  <span className="die roll">{state.lastCombat.roll}</span>
+                </div>
+                <div>
+                  Attacker loses {state.lastCombat.attackerLosses}, defender loses {state.lastCombat.defenderLosses}
+                  {state.lastCombat.captured ? '. Position taken.' : state.lastCombat.retreated ? '. Defender retreats.' : '. The line holds.'}
+                </div>
+              </>
+            )}
             {(
               <button className="linkish" onClick={() => setBattle({ report: state.lastCombat!, key: -state.history.length, day: state.day })}>
                 Show the battle again
