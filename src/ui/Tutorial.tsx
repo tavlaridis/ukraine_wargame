@@ -18,7 +18,7 @@ interface Step {
   title: string;
   body: ReactNode;
   task?: { text: string; done: (c: Ctx) => boolean };
-  /** CSS selector of the part of the screen this step is about. */
+  /** CSS selector (or list) of the parts of the screen this step is about. */
   focus?: string;
 }
 
@@ -54,6 +54,21 @@ const STEPS: Step[] = [
     ),
   },
   {
+    title: 'Reading the map',
+    body: (
+      <>
+        <p>
+          Land Russia holds is shaded red. Under fog of war, enemy-held country you cannot see is darkened, and enemy stacks there
+          show only as <b>?</b> until your units come close. Your own territory is never fogged.
+        </p>
+        <p>
+          Roads set the pace. <b>Highways</b> (red-orange) cost 1 movement point (MP), <b>roads</b> (yellow) 2, and dashed <b>tracks</b>{' '}
+          3, as does crossing a river. Scroll to zoom, drag to pan.
+        </p>
+      </>
+    ),
+  },
+  {
     title: 'Reading the counters',
     body: (
       <>
@@ -62,24 +77,37 @@ const STEPS: Step[] = [
           infantry), and pips down the right edge for its remaining strength steps. Red is Russia, blue is Ukraine.
         </p>
         <p>
-          A gold bar means a unit is dug in. <b>T</b> means tired from attacking. Scroll to zoom, drag to pan.
+          A gold bar along the bottom means a unit is dug in. <b>T</b> means tired from attacking.
         </p>
       </>
     ),
   },
   {
     title: 'Select a stack',
-    body: <p>Click a location with red Russian counters, for example Belgorod, on the border north of Kharkiv. A box pops up beside it listing its units, ticked. Click the location again, or open map, to close it.</p>,
+    focus: '.unit-panel',
+    body: (
+      <p>
+        Click a location with red Russian counters, for example Belgorod, on the border north of Kharkiv. The panel on the right lists
+        every unit there with its strength, and the orders you can give them. Hovering a location shows a short summary. Click the
+        location again, or open map, to close it.
+      </p>
+    ),
     task: { text: 'Click a location with Russian units.', done: (c) => c.selected.length > 0 || !!c.state.pending || ruDid(c, 'move', 'attack') },
   },
   {
     title: 'Move',
+    focus: '.unit-panel',
     body: (
-      <p>
-        Green rings show where the selected units can reach today. Untick units in the unit panel on the right to send only some of them. Click a green
-        location to move. That uses one of your actions. If you left units behind, they can still head somewhere else in that same
-        action; press “Done, the rest stay” when the stack has finished.
-      </p>
+      <>
+        <p>
+          Green rings show where the selected units can reach today, each with its cost in MP. Hover one to see the route drawn and what
+          each stretch of road costs. Click it to move. That uses one of your actions.
+        </p>
+        <p>
+          Untick units in the right panel to send only some of them. The ones left behind can still head somewhere else in that same
+          action; press “Done, the rest stay” when the stack has finished.
+        </p>
+      </>
     ),
     task: { text: 'Move a stack to a green location.', done: (c) => ruDid(c, 'move', 'airdrop', 'attack') },
   },
@@ -91,10 +119,29 @@ const STEPS: Step[] = [
           Red rings are enemy positions your selection can attack. Hover one to see the odds: attack against defence, the column on the
           results table, and what each roll of the die does. Cities double or add half to the defence.
         </p>
-        <p>A stack that moves next to the enemy may attack in the same action.</p>
+        <p>
+          A stack that moves next to the enemy may attack in the same action. Each battle plays out roll by roll on the battle screen;
+          press Continue when you have seen it.
+        </p>
       </>
     ),
     task: { text: 'Attack a red location (or press Next to skip).', done: (c) => ruDid(c, 'attack') },
+  },
+  {
+    title: 'Dig in and retreat',
+    focus: '.unit-panel',
+    body: (
+      <>
+        <p>
+          <b>Dig in</b> is a free order. The units are dug in from dusk the next day if they stay put, and attacks on them are one column
+          worse. Moving or attacking loses it; defending does not.
+        </p>
+        <p>
+          <b>Retreat</b> pulls a stack back one road and costs an action. Careful: any unit that leaves a place next to the enemy, by
+          retreat or ordinary move, draws a free hit, one die per enemy location next door, losing a step on a 5 or 6.
+        </p>
+      </>
+    ),
   },
   {
     title: 'The day',
@@ -102,10 +149,14 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          The sides take turns, one action each. How many actions each side gets depends on the <b>weather</b> (clear frozen ground is
-          best; the spring mud is worst) and on <b>initiative</b>. Failed Russian attacks push initiative toward Ukraine.
+          The sides take turns, one action each. How many actions each side gets depends on the <b>weather</b> and on <b>initiative</b>.
+          The weather card lists today's effects and the odds for tomorrow; clear frozen ground is best, the spring mud is worst. Failed
+          Russian attacks push initiative toward Ukraine.
         </p>
-        <p>When you have nothing more to do, press “Pass for the rest of the day”. The day ends when both sides are done.</p>
+        <p>
+          The wheel at the top of the map shows the hour: each action moves the day from dawn toward dusk. When you have nothing more to do,
+          press “Pass for the rest of the day”. The day ends when both sides are done.
+        </p>
       </>
     ),
   },
@@ -119,8 +170,8 @@ const STEPS: Step[] = [
           Units cut off from their side's depots are out of supply and cannot attack.
         </p>
         <p>
-          With fog of war on, enemy units you cannot see show only as <b>?</b>. Cut a city off on every side and its garrison fights at half
-          strength: that is how Kyiv can fall.
+          Cut a place off on every side and its units are marked <b>ENCIRCLED</b> and defend at half strength. A surrounded city feeds
+          only its own garrison, not the country around it. That is how Kyiv can fall.
         </p>
       </>
     ),
@@ -130,18 +181,19 @@ const STEPS: Step[] = [
     focus: '.ticker',
     body: (
       <p>
-        Ukraine digs in, blows bridges in your path and brings reinforcements every day (the ticker along the bottom of the map shows who arrives tomorrow and where). From day 6
-        Western anti-tank weapons make Russian armour attacks weaker. The longer the war lasts, the harder it gets.
+        Ukraine digs in, blows bridges in your path and brings reinforcements every day (the ticker along the bottom of the map shows who
+        arrives tomorrow; hover a place name to find it). From day 6 Western anti-tank weapons make Russian armour attacks weaker. The
+        longer the war lasts, the harder it gets.
       </p>
     ),
   },
   {
     title: 'Mistakes and history',
-    focus: '.buttons',
+    focus: '.game-panel .turn-buttons, .unit-panel .log',
     body: (
       <p>
         Undo (Ctrl+Z) takes back moves until the other side acts. Attacks and dice rolls are final. The war diary records every action, and
-        when the game ends you can watch a replay. “Rules & units” has the full rules and the order of battle.
+        when the game ends you can watch a replay. “Rules & units”, at the bottom right, has the full rules and the order of battle.
       </p>
     ),
   },
@@ -177,10 +229,10 @@ export function Tutorial({ state, selected, onExit }: { state: GameState; select
 
   useEffect(() => {
     if (!step.focus) return;
-    const el = document.querySelector(step.focus);
-    el?.classList.add('tut-focus');
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    return () => el?.classList.remove('tut-focus');
+    const els = [...document.querySelectorAll(step.focus)];
+    els.forEach((el) => el.classList.add('tut-focus'));
+    els[0]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return () => els.forEach((el) => el.classList.remove('tut-focus'));
   }, [step.focus]);
 
   return (

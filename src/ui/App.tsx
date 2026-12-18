@@ -773,7 +773,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
         </section>
 
         {!state.winner && (
-          <div className="buttons">
+          <div className="buttons turn-buttons">
             <button onClick={() => act({ type: 'pass' })} disabled={!!state.pending || cpuTurn}>
               Pass for the rest of the day
             </button>
