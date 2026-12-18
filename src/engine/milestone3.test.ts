@@ -127,6 +127,14 @@ describe('fog of war', () => {
     expect(clear.size).toBeGreaterThan(overcast.size);
   });
 
+  it('never fogs a side’s own territory', () => {
+    const s = { ...newGame(1, HOT_SEAT), day: 2, weather: 'overcast' as const };
+    for (const side of ['RU', 'UA'] as const) {
+      const seen = visibleNodes(s, side);
+      for (const id of GRAPH.nodes.keys()) if (s.control[id] === side) expect(seen.has(id)).toBe(true);
+    }
+  });
+
   it('is off when the option is off', () => {
     const s = { ...newGame(1, { fog: false, cpu: null }), day: 5 };
     expect(visibleNodes(s, 'UA').size).toBe(GRAPH.nodes.size);

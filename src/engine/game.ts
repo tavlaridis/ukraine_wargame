@@ -194,33 +194,38 @@ export function repairTargets(state: GameState, unitId: string): string[] {
 // --- Fog of war ----------------------------------------------------------
 
 /**
- * Locations where a side can identify enemy units: its own units' locations and
- * their neighbours (two roads out for Russian air reconnaissance in clear
- * weather). Elsewhere it only knows that an enemy stack is there.
+ * Locations where a side can identify enemy units: everywhere it holds, its own
+ * units' locations and their neighbours (two roads out for Russian air
+ * reconnaissance in clear weather). Elsewhere it only knows that an enemy stack
+ * is there.
  */
 export function visibleNodes(state: GameState, viewer: Side): Set<string> {
   // No fog, and on day 1 Russia knows where everything is (it planned the invasion).
   if (!state.options.fog || (viewer === 'RU' && state.day === 1)) return new Set(GRAPH.nodes.keys());
   const range = viewer === 'RU' && state.weather === 'clear' ? RU_AIR_RECON_RANGE : SIGHT_RANGE;
-  const seen = new Set<string>();
+  // Your own territory is never fogged: the locals report what moves through it.
+  const seen = new Set<string>([...GRAPH.nodes.keys()].filter((id) => state.control[id] === viewer));
+  // Sight spreads from units separately, so held land doesn't block the view beyond it.
+  const reached = new Set<string>();
   let frontier: string[] = [];
   for (const u of state.units) {
-    if (u.side !== viewer || seen.has(u.node)) continue;
-    seen.add(u.node);
+    if (u.side !== viewer || reached.has(u.node)) continue;
+    reached.add(u.node);
     frontier.push(u.node);
   }
   for (let step = 0; step < range; step++) {
     const next: string[] = [];
     for (const id of frontier) {
       for (const n of GRAPH.neighbours(id)) {
-        if (!seen.has(n.id)) {
-          seen.add(n.id);
+        if (!reached.has(n.id)) {
+          reached.add(n.id);
           next.push(n.id);
         }
       }
     }
     frontier = next;
   }
+  for (const id of reached) seen.add(id);
   return seen;
 }
 
