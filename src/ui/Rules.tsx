@@ -82,7 +82,8 @@ function HowToPlay() {
         <li>Dawn: weather is rolled, reinforcements and Territorial Defence brigades appear.</li>
         <li>
           Actions: the side with the initiative acts first, then the sides alternate. One action = pick units on one location
-          and move them, attack with them, or move and then attack. Each unit acts once per day.
+          and move them, attack with them, or move and then attack. The stack may split: the units left behind can move or
+          attack somewhere else as part of the same action. Each unit acts once per day.
         </li>
         <li>Dusk: units out of supply lose a step (unless in a city), rested units recover, victory is checked.</li>
       </ul>

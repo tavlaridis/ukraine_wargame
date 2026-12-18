@@ -146,7 +146,7 @@ describe('undo', () => {
     const s0 = newGame(1, HOT_SEAT);
     const group = ids(unitsAt(s0, 'khoiniki', 'RU').filter((u) => u.type === 'mech'));
     const move: Action = { type: 'move', unitIds: group, to: 'chernobyl' };
-    const s1 = applyAction(s0, move);
+    const s1 = applyAction(applyAction(s0, move), { type: 'finishStack' });
     expect(undoBlocker(s0, move, s1)).toBeNull();
     let stack = recordUndo([], s0, move, s1);
     expect(stack).toHaveLength(1);
@@ -187,7 +187,7 @@ describe('undo', () => {
     const s0 = newGame(1, { fog: true, cpu: 'UA' });
     const group = ids(unitsAt(s0, 'khoiniki', 'RU').filter((u) => u.type === 'mech'));
     const move: Action = { type: 'move', unitIds: group, to: 'chernobyl' };
-    const s1 = applyAction(s0, move);
+    const s1 = applyAction(applyAction(s0, move), { type: 'finishStack' });
     const stack = recordUndo([], s0, move, s1);
     const quiet: Action = { type: 'pass' };
     const s2 = applyAction(s1, quiet);

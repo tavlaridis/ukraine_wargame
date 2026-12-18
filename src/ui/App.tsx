@@ -237,6 +237,10 @@ function Game({ openEditor }: { openEditor: () => void }) {
       if (next.pending) {
         setSelected(next.pending.unitIds);
         setSelectedNode(next.pending.node);
+      } else if (next.activation) {
+        // Part of a stack moved: keep the rest selected so it can go elsewhere.
+        setSelected(next.activation.unitIds);
+        setSelectedNode(next.activation.node);
       } else {
         setSelected([]);
         setSelectedNode(null);
@@ -259,6 +263,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
     if (top.state.pending) {
       setSelected(top.state.pending.unitIds);
       setSelectedNode(top.state.pending.node);
+    } else if (top.state.activation) {
+      setSelected(top.state.activation.unitIds);
+      setSelectedNode(top.state.activation.node);
     } else {
       setSelected([]);
       setSelectedNode(null);
@@ -386,12 +393,14 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const nodeHidden = selectedNode && seen && !seen.has(selectedNode);
   const nodeUnits = nodeHidden ? nodeUnitsAll.filter((u) => u.side === viewer) : nodeUnitsAll;
   const unknownCount = nodeUnitsAll.length - nodeUnits.length;
-  const single = !state.pending && !selectionOk && selected.length === 1 ? selected[0] : null;
+  // Bridges and air assaults are actions of their own, not part of a split stack.
+  const single = !state.pending && !state.activation && !selectionOk && selected.length === 1 ? selected[0] : null;
   const bridgesToBlow = single ? demolishTargets(state, single) : [];
   const bridgesToSpan = single ? repairTargets(state, single) : [];
   const top = undoStack[undoStack.length - 1];
   const canDrop =
     !state.pending &&
+    !state.activation &&
     !selectionOk &&
     selected.length === 1 &&
     airdropTargets(state, selected[0]).length > 0;
@@ -443,8 +452,31 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const pursuitDice = yourTurn && !state.pending && !selectionOk && selectedUnit ? pursuersOf(state, selectedUnit.node, selectedUnit.side).length : 0;
   const groupMp = selected.length ? Math.min(...selected.map((id) => state.units.find((u) => u.id === id)?.mp ?? 0)) : 0;
 
+  const stack = !state.pending && yourTurn ? state.activation : null;
   const unitPanel = (
     <aside className="panel unit-panel">
+      {stack && (
+        <section className="selection split-stack">
+          <h4>Splitting the stack at {GRAPH.node(stack.node).name}</h4>
+          <p className="hint">
+            {stack.unitIds.length === 1 ? 'One unit is still there. It' : `${stack.unitIds.length} units are still there. They`} can move or
+            attack somewhere else as part of this same action, or stay put.
+          </p>
+          <div className="buttons">
+            {selectedNode !== stack.node && (
+              <button
+                onClick={() => {
+                  setSelectedNode(stack.node);
+                  setSelected(stack.unitIds);
+                }}
+              >
+                Show them
+              </button>
+            )}
+            <button onClick={() => act({ type: 'finishStack' })}>Done, the rest stay</button>
+          </div>
+        </section>
+      )}
       {state.pending ? (
         <section className="selection">
           <h3>{GRAPH.node(state.pending.node).name}</h3>
@@ -492,7 +524,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
               <h4>Group</h4>
               <p className="hint">
                 {selected.length === 0
-                  ? 'Tick units to group them. A group moves and attacks as one action.'
+                  ? 'Tick units to group them. A group moves and attacks as one action; the units left behind can still go another way in that same action.'
                   : `${selected.length} unit${selected.length > 1 ? 's' : ''} grouped · moves ${groupMp} MP (the slowest unit's)`}
               </p>
               <div className="buttons">

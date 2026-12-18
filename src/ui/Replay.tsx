@@ -29,6 +29,8 @@ function describe(action: Action | null, before: GameState | null): string {
       return `${side} pulls ${action.unitIds.map(unit).join(', ')} back to ${GRAPH.node(action.to).name}.`;
     case 'endActivation':
       return `${side} does not attack.`;
+    case 'finishStack':
+      return `${side} leaves the rest of the stack in place.`;
     case 'pass':
       return `${side} passes.`;
   }
