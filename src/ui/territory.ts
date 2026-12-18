@@ -44,14 +44,41 @@ const ROWS = Math.ceil(MAP_HEIGHT / STEP) + 3;
 const gx = (c: number) => (c - 1) * STEP;
 const gy = (r: number) => (r - 1) * STEP;
 
-/** Land mass of each grid point, computed once. */
+/**
+ * Land mass of each grid point, computed once. Filled row by row: each row
+ * finds where it crosses each coastline and fills between the crossings, so
+ * it costs one pass over the coast per row instead of one per grid point.
+ * Uses the same crossing rule as `inRing`, so the answers match it exactly.
+ */
 let gridLand: Int8Array | null = null;
 function landGrid(): Int8Array {
-  if (!gridLand) {
-    gridLand = new Int8Array(COLS * ROWS);
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) gridLand[r * COLS + c] = landOf(gx(c), gy(r));
+  if (gridLand) return gridLand;
+  const g = new Int8Array(COLS * ROWS).fill(-1);
+  const xs: number[] = [];
+  for (let r = 0; r < ROWS; r++) {
+    const y = gy(r);
+    // Earlier rings win where rings overlap, like `findIndex` in landOf.
+    for (let li = 0; li < LAND.length; li++) {
+      const ring = LAND[li];
+      xs.length = 0;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        if (yi > y !== yj > y) xs.push(((xj - xi) * (y - yi)) / (yj - yi) + xi);
+      }
+      if (xs.length < 2) continue;
+      xs.sort((a, b) => a - b);
+      // A point is inside when an odd number of crossings lie to its right.
+      let k = 0;
+      for (let c = 0; c < COLS; c++) {
+        const x = gx(c);
+        while (k < xs.length && xs[k] <= x) k++;
+        if ((xs.length - k) % 2 === 1 && g[r * COLS + c] === -1) g[r * COLS + c] = li;
+      }
+    }
   }
-  return gridLand;
+  gridLand = g;
+  return g;
 }
 
 export interface TerritoryField {
@@ -72,42 +99,98 @@ export function territoryField(nodes: MapNode[]): TerritoryField {
   const masses = new Set(sites.map((s) => s.land));
   const k = 1 / (2 * SIGMA * SIGMA);
 
-  return (inRegion) => {
-    const vote = sites.map((s) => (inRegion(s.n) ? 1 : -1));
-    if (!vote.some((v) => v > 0)) return '';
-    const f = new Float32Array(COLS * ROWS);
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const i = r * COLS + c;
-        // The outer ring stays outside, so every edge closes into a loop.
-        if (r === 0 || c === 0 || r === ROWS - 1 || c === COLS - 1) {
-          f[i] = -1;
+  // The locations never move, only change hands, so each grid point's weights
+  // are worked out once here. Redrawing a region is then a short weighted sum
+  // per point (a few ms) instead of distances and exponentials (~100 ms).
+  const n = sites.length;
+  // Only land and a two-point margin around it is ever drawn (the shapes are
+  // clipped to the coast), so points further out are left outside.
+  const near = new Uint8Array(COLS * ROWS);
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++) {
+      if (land[r * COLS + c] < 0) continue;
+      for (let dr = -2; dr <= 2; dr++)
+        for (let dc = -2; dc <= 2; dc++) {
+          const rr = r + dr;
+          const cc = c + dc;
+          if (rr >= 0 && cc >= 0 && rr < ROWS && cc < COLS) near[rr * COLS + cc] = 1;
+        }
+    }
+  const sx = Float64Array.from(sites, (s) => s.n.x);
+  const sy = Float64Array.from(sites, (s) => s.n.y);
+  const sl = Int8Array.from(sites, (s) => s.land);
+  const d2 = new Float64Array(n);
+  // Stored flat: point i's weights are wIdx/wVal[wStart[i] .. wStart[i + 1]).
+  const wStart = new Uint32Array(COLS * ROWS + 1);
+  let wIdx = new Uint16Array(1 << 19);
+  let wVal = new Float64Array(1 << 19);
+  let len = 0;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const i = r * COLS + c;
+      wStart[i] = len;
+      // The outer ring stays outside (no weights), so every edge closes into a loop.
+      if (!near[i] || r === 0 || c === 0 || r === ROWS - 1 || c === COLS - 1) continue;
+      const x = gx(c);
+      const y = gy(r);
+      const m = masses.has(land[i]) ? land[i] : -2;
+      let best = Infinity;
+      for (let j = 0; j < n; j++) {
+        if (m !== -2 && sl[j] !== m) {
+          d2[j] = Infinity;
           continue;
         }
-        const x = gx(c);
-        const y = gy(r);
-        const m = masses.has(land[i]) ? land[i] : -2;
-        let best = Infinity;
-        for (const s of sites) {
-          if (m !== -2 && s.land !== m) continue;
-          const d = (s.n.x - x) ** 2 + (s.n.y - y) ** 2;
-          if (d < best) best = d;
-        }
-        const cut = (Math.sqrt(best) + REACH) ** 2;
-        let sum = 0;
-        let wsum = 0;
-        for (let j = 0; j < sites.length; j++) {
-          const s = sites[j];
-          if (m !== -2 && s.land !== m) continue;
-          const d = (s.n.x - x) ** 2 + (s.n.y - y) ** 2;
-          if (d > cut) continue;
-          // Weights are relative to the nearest location, so they never underflow.
-          const w = Math.exp(-(d - best) * k);
-          sum += w * vote[j];
-          wsum += w;
-        }
-        f[i] = sum / wsum;
+        const dx = sx[j] - x;
+        const dy = sy[j] - y;
+        const d = dx * dx + dy * dy;
+        d2[j] = d;
+        if (d < best) best = d;
       }
+      const cut = (Math.sqrt(best) + REACH) ** 2;
+      if (len + n > wIdx.length) {
+        const idx = new Uint16Array(wIdx.length * 2);
+        const val = new Float64Array(wVal.length * 2);
+        idx.set(wIdx);
+        val.set(wVal);
+        wIdx = idx;
+        wVal = val;
+      }
+      const from = len;
+      let wsum = 0;
+      for (let j = 0; j < n; j++) {
+        const d = d2[j];
+        if (d > cut) continue;
+        // Weights are relative to the nearest location, so they never underflow.
+        const w = Math.exp(-(d - best) * k);
+        wIdx[len] = j;
+        wVal[len++] = w;
+        wsum += w;
+      }
+      for (let q = from; q < len; q++) wVal[q] /= wsum;
+    }
+  }
+  wStart[COLS * ROWS] = len;
+
+  return (inRegion) => {
+    const vote = new Int8Array(sites.length);
+    let any = false;
+    for (let j = 0; j < sites.length; j++) {
+      const v = inRegion(sites[j].n);
+      vote[j] = v ? 1 : -1;
+      any ||= v;
+    }
+    if (!any) return '';
+    const f = new Float32Array(COLS * ROWS);
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const a = wStart[i];
+      const b = wStart[i + 1];
+      if (a === b) {
+        f[i] = -1;
+        continue;
+      }
+      let sum = 0;
+      for (let q = a; q < b; q++) sum += wVal[q] * vote[wIdx[q]];
+      f[i] = sum;
     }
     return contourPath(f);
   };

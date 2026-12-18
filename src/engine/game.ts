@@ -275,12 +275,29 @@ export function logisticsCost(side: Side, target: string): number {
   return d <= LOGISTICS_FREE_RANGE ? 0 : d <= LOGISTICS_FAR_RANGE ? 1 : 2;
 }
 
-/** Nodes a side's supply line can pass through. Enemy-held cities block supply. */
-function supplyPassable(state: GameState, node: string, side: Side): boolean {
-  if (enemyAt(state, node, side)) return false;
+/** Can a side's supply line pass through this node, enemy units aside? Enemy-held cities block supply. */
+function supplyPassableIgnoringUnits(state: GameState, node: string, side: Side): boolean {
   if (side === 'UA' && GRAPH.has(node, 'foreign')) return false;
   if (state.control[node] !== side && GRAPH.isCity(node)) return false;
   return true;
+}
+
+let supplyCache: { state: GameState; sets: Map<string, Set<string>> } | null = null;
+
+/**
+ * Runs `fn` with supply lines worked out once per side for this state, instead
+ * of once per question. Only for code that reads the state without changing it
+ * (the bot asks "is this encircled?" hundreds of times per decision). The sets
+ * handed out are shared, so callers must not change them.
+ */
+export function withSupplyCache<T>(state: GameState, fn: () => T): T {
+  const outer = supplyCache;
+  supplyCache = { state, sets: new Map() };
+  try {
+    return fn();
+  } finally {
+    supplyCache = outer;
+  }
 }
 
 /**
@@ -291,11 +308,22 @@ function supplyPassable(state: GameState, node: string, side: Side): boolean {
  * garrisons out (used for encirclement and sieges).
  */
 export function suppliedNodes(state: GameState, side: Side, homeOnly = false): Set<string> {
+  const key = `${side}${homeOnly ? 'h' : ''}`;
+  if (supplyCache?.state === state) {
+    const hit = supplyCache.sets.get(key);
+    if (hit) return hit;
+  }
+  // Where the enemy stands, gathered once: the search below asks about every
+  // location it reaches, and the bot runs it many times per decision.
+  const enemy = other(side);
+  const occupied = new Set<string>();
+  for (const u of state.units) if (u.side === enemy) occupied.add(u.node);
+  const passable = (node: string) => !occupied.has(node) && supplyPassableIgnoringUnits(state, node, side);
   const dist = new Map<string, number>();
   const queue: string[] = [];
   for (const n of GRAPH.nodes.values()) {
     const isSource = side === 'RU' ? n.tags.includes('supply_ru') : n.tags.includes('supply_ua');
-    if (isSource && supplyPassable(state, n.id, side)) {
+    if (isSource && passable(n.id)) {
       dist.set(n.id, 0);
       queue.push(n.id);
     }
@@ -306,7 +334,7 @@ export function suppliedNodes(state: GameState, side: Side, homeOnly = false): S
     const d = dist.get(cur)!;
     if (d >= range) continue;
     for (const nb of links(state, cur)) {
-      if (dist.has(nb.id) || !supplyPassable(state, nb.id, side)) continue;
+      if (dist.has(nb.id) || !passable(nb.id)) continue;
       dist.set(nb.id, d + 1);
       queue.push(nb.id);
     }
@@ -314,9 +342,10 @@ export function suppliedNodes(state: GameState, side: Side, homeOnly = false): S
   const supplied = new Set(dist.keys());
   if (side === 'UA' && !homeOnly) {
     for (const n of GRAPH.nodes.values()) {
-      if (n.tags.includes('major_city') && state.control[n.id] === 'UA' && supplyPassable(state, n.id, side)) supplied.add(n.id);
+      if (n.tags.includes('major_city') && state.control[n.id] === 'UA' && passable(n.id)) supplied.add(n.id);
     }
   }
+  if (supplyCache?.state === state) supplyCache.sets.set(key, supplied);
   return supplied;
 }
 
@@ -364,10 +393,15 @@ function edgeCost(state: GameState, type: EdgeType, heavy: boolean): { cost: num
   return { cost, notes };
 }
 
-/** Why movement must end on entering this node, or null if it can carry on. */
-function moveStop(state: GameState, node: string, side: Side): string | null {
+/**
+ * Why movement must end on entering this node, or null if it can carry on.
+ * `enemyNodes` (where the enemy stands) can be passed in by callers that ask
+ * about many nodes, so the units aren't scanned again for each one.
+ */
+function moveStop(state: GameState, node: string, side: Side, enemyNodes?: Set<string>): string | null {
   if (state.control[node] !== side && GRAPH.isCity(node)) return 'Enemy-held city: the move ends here';
-  if (inEnemyZoc(state, node, side)) return 'Next to the enemy: the move ends here';
+  const zoc = enemyNodes ? links(state, node).some((n) => enemyNodes.has(n.id)) : inEnemyZoc(state, node, side);
+  if (zoc) return 'Next to the enemy: the move ends here';
   return null;
 }
 
@@ -385,6 +419,13 @@ export function movePlans(state: GameState, unitIds: string[]): Map<string, Move
   const start = units[0].node;
   const mp = Math.min(...units.map((u) => u.mp));
   const heavy = units.some((u) => HEAVY.includes(u.type));
+  // Who stands where, gathered once instead of scanning every unit at each step.
+  const enemyNodes = new Set<string>();
+  const ownCount = new Map<string, number>();
+  for (const u of state.units) {
+    if (u.side !== side) enemyNodes.add(u.node);
+    else ownCount.set(u.node, (ownCount.get(u.node) ?? 0) + 1);
+  }
   const best = new Map<string, { cost: number; path: string[]; legs: MoveLeg[] }>([[start, { cost: 0, path: [start], legs: [] }]]);
   const open = [start];
   while (open.length) {
@@ -392,7 +433,7 @@ export function movePlans(state: GameState, unitIds: string[]): Map<string, Move
     const cur = open.shift()!;
     const { cost, path, legs } = best.get(cur)!;
     // Movement stops on entering an enemy zone of control or an enemy-held city.
-    if (cur !== start && moveStop(state, cur, side)) continue;
+    if (cur !== start && moveStop(state, cur, side, enemyNodes)) continue;
     for (const nb of GRAPH.neighbours(cur)) {
       let edge = edgeCost(state, nb.type, heavy);
       // A blown bridge: foot units can still get across by boat, but it takes their whole move.
@@ -402,7 +443,7 @@ export function movePlans(state: GameState, unitIds: string[]): Map<string, Move
       if (edge === null) continue;
       const c = cost + edge.cost;
       if (c > mp) continue;
-      if (enemyAt(state, nb.id, side)) continue;
+      if (enemyNodes.has(nb.id)) continue;
       if (side === 'UA' && GRAPH.has(nb.id, 'foreign')) continue;
       const prev = best.get(nb.id);
       if (prev && prev.cost <= c) continue;
@@ -413,8 +454,8 @@ export function movePlans(state: GameState, unitIds: string[]): Map<string, Move
   }
   for (const [id, plan] of best) {
     if (id === start) continue;
-    const room = STACK_LIMIT - unitsAt(state, id, side).length;
-    if (room >= units.length) result.set(id, { ...plan, mp, stop: moveStop(state, id, side) });
+    const room = STACK_LIMIT - (ownCount.get(id) ?? 0);
+    if (room >= units.length) result.set(id, { ...plan, mp, stop: moveStop(state, id, side, enemyNodes) });
   }
   return result;
 }

@@ -34,6 +34,14 @@ interface Flash {
   side: Side;
 }
 
+/** The first value seen with the current key: a new object only when its contents change. */
+function useStable<T>(value: T, key: (v: T) => string): T {
+  const ref = useRef<{ key: string; value: T } | null>(null);
+  const k = key(value);
+  if (!ref.current || ref.current.key !== k) ref.current = { key: k, value };
+  return ref.current.value;
+}
+
 /** Locations that changed hands with the last action, so the board can flash them. */
 function useCaptureFlashes(state: GameState): Flash[] {
   const prev = useRef(state.control);
@@ -89,6 +97,12 @@ export function Board({
   // Kept stable between actions, so the map underneath isn't redrawn on hover.
   const fogKey = seen && state.options.fog && state.options.cpu ? GAME_MAP.nodes.filter((n) => !seen.has(n.id)).map((n) => n.id).join(',') : null;
   const fogged = useMemo(() => (fogKey === null ? undefined : new Set(fogKey ? fogKey.split(',') : [])), [fogKey]);
+  // The engine hands out fresh control and bridge objects with every action.
+  // Keep the old ones while their contents are the same, so the memoised map
+  // underneath (geography, roads, locations, territory) is only rebuilt when a
+  // location changes hands or a bridge goes up.
+  const control = useStable(state.control, (c) => Object.keys(c).map((k) => `${k}=${c[k]}`).join());
+  const blownBridges = useStable(state.blownBridges, (b) => b.join());
   const flashes = useCaptureFlashes(state);
   const burst = useCombatBurst(state);
 
@@ -117,11 +131,11 @@ export function Board({
   return (
     <MapView
       map={GAME_MAP}
-      control={state.control}
+      control={control}
       selectedNode={selectedNode}
       onNodeClick={onNodeClick}
       onNodeHover={onHover}
-      blownBridges={state.blownBridges}
+      blownBridges={blownBridges}
       fogged={fogged}
       onBackgroundClick={onBackgroundClick && (() => onBackgroundClick())}
       overlay={overlay}

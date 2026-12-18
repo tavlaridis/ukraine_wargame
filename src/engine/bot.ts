@@ -32,6 +32,7 @@ import {
   reachableNodes,
   repairTargets,
   suppliedNodes,
+  withSupplyCache,
   unitsAt,
 } from './game';
 import { CRT } from './rules';
@@ -511,7 +512,7 @@ export function botAction(state: GameState): Action {
     // The bot plans whole moves, so it never splits a stack on purpose: once part
     // of one has gone, the rest stays where it is.
     if (state.activation && !state.pending) return { type: 'finishStack' };
-    return state.active === 'RU' ? botRussia(state) : botUkraine(state);
+    return withSupplyCache(state, () => (state.active === 'RU' ? botRussia(state) : botUkraine(state)));
   } finally {
     style = NORMAL;
   }
