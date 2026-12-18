@@ -81,7 +81,7 @@ Each day runs:
 
 **Combat.** Attacker picks a target node and any adjacent units to join. Compare total attack vs defence (× terrain: city ×1.5, major city ×2, river crossing ×1.5) → odds column → one d6 on a small results table giving step losses for each side and defender retreat. Artillery adds support but cannot take ground. Attacking makes units *tired* (halved attack next day unless they rest).
 
-**Supply (the heart of 2022).** A unit is in supply if it can trace a path of friendly or empty nodes to a supply source within N edges (Russia: border nodes in Russia, Belarus and Crimea; Ukraine: any friendly major city or the western map edge). Out of supply: can't attack, loses a step at each dusk. Russia also has a daily **Logistics pool** that units must spend to attack far from the border, so long thrusts stall unless the player pauses to build up, like the Kyiv convoy.
+**Supply (the heart of 2022).** A unit is in supply if it can trace a path of friendly or empty nodes to a supply source within N edges (Russia: border nodes in Russia, Belarus and Crimea; Ukraine: the western map edge; a friendly major city supplies only its own garrison). Out of supply: can't attack, loses a step at each dusk. Russia also has a daily **Logistics pool** that units must spend to attack far from the border, so long thrusts stall unless the player pauses to build up, like the Kyiv convoy.
 
 **Asymmetry.**
 - Russia: strong opening (initiative at +3, no fog on day 1), airborne drop on Hostomel on day 1, a much larger and mostly infantry army on the board from day 1, and only a couple of late reinforcements.
