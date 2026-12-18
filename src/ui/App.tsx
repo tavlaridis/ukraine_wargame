@@ -36,6 +36,7 @@ import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 import { Editor } from './Editor';
 import { ReinforcementTicker } from './ReinforcementTicker';
 import { TimeWheel } from './TimeWheel';
+import { WeatherBadge, WeatherCard, WeatherIcon, WeatherSky } from './Weather';
 import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
 import { Rules } from './Rules';
@@ -195,6 +196,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const selectionOk = state.pending ? null : canActivate(state, selected);
 
   const supplied = useMemo(() => ({ RU: suppliedNodes(state, 'RU'), UA: suppliedNodes(state, 'UA') }), [state]);
+  const homeSupplied = useMemo(() => ({ RU: suppliedNodes(state, 'RU', true), UA: suppliedNodes(state, 'UA', true) }), [state]);
 
   const plans = useMemo(() => {
     if (state.pending || selectionOk || dropMode || retreatMode) return new Map<string, MovePlan>();
@@ -241,6 +243,10 @@ function Game({ openEditor }: { openEditor: () => void }) {
       if (next.pending) {
         setSelected(next.pending.unitIds);
         setSelectedNode(next.pending.node);
+      } else if (next.activation) {
+        // Part of a stack moved: keep the rest selected so it can go elsewhere.
+        setSelected(next.activation.unitIds);
+        setSelectedNode(next.activation.node);
       } else {
         setSelected([]);
         setSelectedNode(null);
@@ -263,6 +269,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
     if (top.state.pending) {
       setSelected(top.state.pending.unitIds);
       setSelectedNode(top.state.pending.node);
+    } else if (top.state.activation) {
+      setSelected(top.state.activation.unitIds);
+      setSelectedNode(top.state.activation.node);
     } else {
       setSelected([]);
       setSelectedNode(null);
@@ -390,12 +399,14 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const nodeHidden = selectedNode && seen && !seen.has(selectedNode);
   const nodeUnits = nodeHidden ? nodeUnitsAll.filter((u) => u.side === viewer) : nodeUnitsAll;
   const unknownCount = nodeUnitsAll.length - nodeUnits.length;
-  const single = !state.pending && !selectionOk && selected.length === 1 ? selected[0] : null;
+  // Bridges and air assaults are actions of their own, not part of a split stack.
+  const single = !state.pending && !state.activation && !selectionOk && selected.length === 1 ? selected[0] : null;
   const bridgesToBlow = single ? demolishTargets(state, single) : [];
   const bridgesToSpan = single ? repairTargets(state, single) : [];
   const top = undoStack[undoStack.length - 1];
   const canDrop =
     !state.pending &&
+    !state.activation &&
     !selectionOk &&
     selected.length === 1 &&
     airdropTargets(state, selected[0]).length > 0;
@@ -448,15 +459,39 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const pursuitDice = yourTurn && !state.pending && !selectionOk && selectedUnit ? pursuersOf(state, selectedUnit.node, selectedUnit.side).length : 0;
   const groupMp = selected.length ? Math.min(...selected.map((id) => state.units.find((u) => u.id === id)?.mp ?? 0)) : 0;
 
+  const stack = !state.pending && yourTurn ? state.activation : null;
   const unitPanel = (
     <aside className="panel unit-panel">
+      {stack && (
+        <section className="selection split-stack">
+          <h4>Splitting the stack at {GRAPH.node(stack.node).name}</h4>
+          <p className="hint">
+            {stack.unitIds.length === 1 ? 'One unit is still there. It' : `${stack.unitIds.length} units are still there. They`} can move or
+            attack somewhere else as part of this same action, or stay put.
+          </p>
+          <div className="buttons">
+            {selectedNode !== stack.node && (
+              <button
+                onClick={() => {
+                  setSelectedNode(stack.node);
+                  setSelected(stack.unitIds);
+                }}
+              >
+                Show them
+              </button>
+            )}
+            <button onClick={() => act({ type: 'finishStack' })}>Done, the rest stay</button>
+          </div>
+        </section>
+      )}
       {state.pending ? (
         <section className="selection">
           <h3>{GRAPH.node(state.pending.node).name}</h3>
           <ul className="unit-list">
             {state.pending.unitIds.map((id) => {
               const u = state.units.find((x) => x.id === id);
-              return u ? <UnitRow key={id} unit={u} checked selectable={false} inSupply={supplied[u.side].has(u.node)} onToggle={() => {}} /> : null;
+              return u ? <UnitRow key={id} unit={u} checked selectable={false} inSupply={supplied[u.side].has(u.node)}
+                encircled={!homeSupplied[u.side].has(u.node)} onToggle={() => {}} /> : null;
             })}
           </ul>
           <p className="hint">The units just moved next to the enemy. Click a red location to attack, or finish the action.</p>
@@ -485,6 +520,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
                 checked={selected.includes(u.id)}
                 selectable={yourTurn && u.side === state.active && !u.acted}
                 inSupply={supplied[u.side].has(u.node)}
+                encircled={!homeSupplied[u.side].has(u.node)}
                 onToggle={() => toggleUnit(u.id)}
               />
             ))}
@@ -495,7 +531,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
               <h4>Group</h4>
               <p className="hint">
                 {selected.length === 0
-                  ? 'Tick units to group them. A group moves and attacks as one action.'
+                  ? 'Tick units to group them. A group moves and attacks as one action; the units left behind can still go another way in that same action.'
                   : `${selected.length} unit${selected.length > 1 ? 's' : ''} grouped · moves ${groupMp} MP (the slowest unit's)`}
               </p>
               <div className="buttons">
@@ -628,7 +664,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
         {dayBanner && dayBanner === state.day && (
           <div className="day-banner" key={dayBanner}>
             <b>Day {state.day}</b>
-            {DATES[state.day - 1]} · {WEATHER_INFO[state.weather].label}
+            <span className="banner-wx">
+              <WeatherIcon weather={state.weather} size={22} /> {DATES[state.day - 1]} · {WEATHER_INFO[state.weather].label}
+            </span>
           </div>
         )}
         <Board
@@ -647,7 +685,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
           onBackgroundClick={onBackgroundClick}
           overlay={tooltip}
         />
+        <WeatherSky weather={state.weather} />
         <TimeWheel state={state} />
+        <WeatherBadge state={state} />
         {!state.winner && <ReinforcementTicker day={state.day} onHoverNode={setArrivalHover} />}
         {preview && hover && (
           <div className="odds-tip">
@@ -675,9 +715,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <div className="day">
             Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
           </div>
-          <div className="weather" title={WEATHER_INFO[state.weather].note}>
-            {WEATHER_INFO[state.weather].label} <span className="note">{WEATHER_INFO[state.weather].note}</span>
-          </div>
+          <WeatherCard state={state} />
           <InitiativeTrack value={state.initiative} />
           <div className="actions-row">
             {(['RU', 'UA'] as Side[]).map((s) => (
@@ -1027,12 +1065,14 @@ function UnitRow({
   checked,
   selectable,
   inSupply,
+  encircled,
   onToggle,
 }: {
   unit: Unit;
   checked: boolean;
   selectable: boolean;
   inSupply: boolean;
+  encircled: boolean;
   onToggle: () => void;
 }) {
   const c = SIDE_COLOURS[unit.side];
@@ -1040,7 +1080,7 @@ function UnitRow({
     unit.acted && 'acted',
     unit.tired && 'tired',
     unit.dugIn && 'dug in',
-    !inSupply && 'OUT OF SUPPLY',
+    !inSupply ? 'OUT OF SUPPLY' : encircled && 'ENCIRCLED',
   ].filter(Boolean);
   return (
     <li className={`unit-row ${selectable ? '' : 'disabled'}`} onClick={selectable ? onToggle : undefined}>

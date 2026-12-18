@@ -82,7 +82,8 @@ function HowToPlay() {
         <li>Dawn: weather is rolled, reinforcements and Territorial Defence brigades appear.</li>
         <li>
           Actions: the side with the initiative acts first, then the sides alternate. One action = pick units on one location
-          and move them, attack with them, or move and then attack. Each unit acts once per day.
+          and move them, attack with them, or move and then attack. The stack may split: the units left behind can move or
+          attack somewhere else as part of the same action. Each unit acts once per day.
         </li>
         <li>Dusk: units out of supply lose a step (unless in a city), rested units recover, victory is checked.</li>
       </ul>
@@ -147,7 +148,7 @@ function HowToPlay() {
       <ul>
         <li>
           Russian units must be within {RU_SUPPLY_RANGE} links of a border depot; Ukrainian units need a path to the western
-          rear or a held major city. Supply cannot pass enemy units or enemy-held cities, so bypassed cities choke the advance.
+          rear. A held major city keeps only its own garrison supplied, so a pocket around Kharkiv or Dnipro is still cut off. Supply cannot pass enemy units or enemy-held cities, so bypassed cities choke the advance.
         </li>
         <li>Out-of-supply units cannot attack.</li>
         <li>
@@ -370,21 +371,23 @@ function Key() {
       <h3>Map</h3>
       <table className="oob">
         <tbody>
-          {(Object.keys(EDGE_STYLE) as (keyof typeof EDGE_STYLE)[]).map((t) => {
+          {(['highway', 'road', 'minor', 'crossing'] as (keyof typeof EDGE_STYLE)[]).map((t) => {
             const s = EDGE_STYLE[t];
             return (
               <tr key={t}>
                 <td>
                   <svg width={60} height={16}>
-                    <line x1={2} y1={8} x2={58} y2={8} stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash} />
+                    {s.casing && <line x1={4} y1={8} x2={56} y2={8} stroke={s.casing} strokeWidth={s.casingWidth} strokeLinecap="round" />}
+                    <line x1={4} y1={8} x2={56} y2={8} stroke={s.fill} strokeWidth={s.width} strokeDasharray={s.dash} strokeLinecap="round" />
+                    {s.centre && <line x1={4} y1={8} x2={56} y2={8} stroke={s.centre} strokeWidth={1} strokeDasharray="7 6" />}
                     {t === 'crossing' && <rect x={25} y={3} width={10} height={10} fill="#6fa3c4" stroke="#2c5d7c" transform="rotate(45 30 8)" />}
                   </svg>
                 </td>
                 <td>
-                  {t === 'highway' && 'Highway: 1 MP'}
-                  {t === 'road' && 'Road: 2 MP'}
+                  {t === 'highway' && 'Highway: 1 MP in any weather, open to every unit'}
+                  {t === 'road' && 'Road: 2 MP (3 in rain), closed to heavy units in mud'}
                   {t === 'minor' && 'Minor road: 3 MP, closed to heavy units in rain and mud'}
-                  {t === 'crossing' && 'River crossing: 3 MP, defence ×1.5'}
+                  {t === 'crossing' && 'River crossing (bridge): 3 MP (4 in rain), closed to heavy units in mud, defence ×1.5'}
                 </td>
               </tr>
             );

@@ -506,6 +506,9 @@ export function botAction(state: GameState): Action {
     // unit that can starts digging; the rest of the turn is then played as usual.
     const dig = canDigIn(state, state.units.filter((u) => u.side === state.active).map((u) => u.id));
     if (dig.length) return { type: 'digIn', unitIds: dig };
+    // The bot plans whole moves, so it never splits a stack on purpose: once part
+    // of one has gone, the rest stays where it is.
+    if (state.activation && !state.pending) return { type: 'finishStack' };
     return state.active === 'RU' ? botRussia(state) : botUkraine(state);
   } finally {
     style = NORMAL;

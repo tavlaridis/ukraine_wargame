@@ -271,18 +271,17 @@ function supplyPassable(state: GameState, node: string, side: Side): boolean {
 }
 
 /**
- * All nodes in supply for a side (BFS from its sources). Ukrainian-held major
- * cities are supply sources too, unless `homeOnly` asks for the nodes that can
- * still reach the western rear (used for encirclement).
+ * All nodes in supply for a side (BFS from its sources: Russian depots, the
+ * Ukrainian western rear). A Ukrainian-held major city also feeds its own
+ * garrison, but only the city itself: a pocket cut off from the west is out of
+ * supply even if Kharkiv or Dnipro sits inside it. `homeOnly` leaves the city
+ * garrisons out (used for encirclement and sieges).
  */
 export function suppliedNodes(state: GameState, side: Side, homeOnly = false): Set<string> {
   const dist = new Map<string, number>();
   const queue: string[] = [];
   for (const n of GRAPH.nodes.values()) {
-    const isSource =
-      side === 'RU'
-        ? n.tags.includes('supply_ru')
-        : n.tags.includes('supply_ua') || (!homeOnly && n.tags.includes('major_city') && state.control[n.id] === 'UA');
+    const isSource = side === 'RU' ? n.tags.includes('supply_ru') : n.tags.includes('supply_ua');
     if (isSource && supplyPassable(state, n.id, side)) {
       dist.set(n.id, 0);
       queue.push(n.id);
@@ -299,7 +298,13 @@ export function suppliedNodes(state: GameState, side: Side, homeOnly = false): S
       queue.push(nb.id);
     }
   }
-  return new Set(dist.keys());
+  const supplied = new Set(dist.keys());
+  if (side === 'UA' && !homeOnly) {
+    for (const n of GRAPH.nodes.values()) {
+      if (n.tags.includes('major_city') && state.control[n.id] === 'UA' && supplyPassable(state, n.id, side)) supplied.add(n.id);
+    }
+  }
+  return supplied;
 }
 
 export function inSupply(state: GameState, unit: Unit): boolean {
@@ -556,7 +561,7 @@ export function canDigIn(state: GameState, unitIds: string[]): string[] {
  * road type do not stop a retreat, but a blown bridge does.
  */
 export function retreatTargets(state: GameState, unitIds: string[]): string[] {
-  if (canActivate(state, unitIds) || state.pending) return [];
+  if (canActivate(state, unitIds) || busy(state)) return [];
   const units = unitIds.map((id) => getUnit(state, id));
   const side = units[0].side;
   const node = units[0].node;
@@ -580,8 +585,37 @@ export function canActivate(state: GameState, unitIds: string[]): string | null 
   if (units.some((u) => u.side !== state.active)) return `It is ${sideName(state.active)}'s action.`;
   if (new Set(units.map((u) => u.node)).size > 1) return 'Units must start on the same location.';
   if (units.some((u) => u.acted)) return 'A unit can act only once per day.';
+  const act = state.activation;
+  if (act) {
+    if (unitIds.every((id) => act.unitIds.includes(id))) return null;
+    return `Finish with the stack at ${GRAPH.node(act.node).name} first (move the rest of it, or press Done).`;
+  }
   if (state.actionsLeft[state.active] <= 0) return 'No actions left today.';
   return null;
+}
+
+/** Do these units belong to the stack already activated, so acting costs no new action? */
+export function inActivation(state: GameState, unitIds: string[]): boolean {
+  const act = state.activation;
+  return !!act && unitIds.length > 0 && unitIds.every((id) => act.unitIds.includes(id));
+}
+
+/** Errors for actions that cannot be taken while a move-then-attack or a split stack is open. */
+function busy(state: GameState): string | null {
+  if (state.pending) return 'Finish the current action first.';
+  if (state.activation) return `Finish with the stack at ${GRAPH.node(state.activation.node).name} first.`;
+  return null;
+}
+
+/**
+ * Units of a stack that just acted: start or narrow the activation so the rest of
+ * the stack may still act in this same action, or close it once none are left.
+ */
+function updateActivation(state: GameState, origin: string, actedIds: string[]) {
+  const prev = state.activation;
+  const pool = prev ? prev.unitIds : unitsAt(state, origin, state.active).map((u) => u.id);
+  const rest = pool.filter((id) => !actedIds.includes(id) && state.units.some((u) => u.id === id && u.node === origin && !u.acted));
+  state.activation = rest.length ? { node: origin, unitIds: rest } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -604,6 +638,7 @@ export function applyAction(prev: GameState, action: Action): GameState {
       if (!path) throw new Error('That destination is out of reach.');
       const dest = action.to;
       const leftFrom = getUnit(state, action.unitIds[0]).node;
+      const free = inActivation(state, action.unitIds);
       for (const id of action.unitIds) {
         const u = getUnit(state, id);
         u.node = dest;
@@ -613,7 +648,8 @@ export function applyAction(prev: GameState, action: Action): GameState {
         delete u.digInDay;
       }
       for (const n of path.slice(1)) takeControl(state, n, side);
-      state.actionsLeft[side]--;
+      if (!free) state.actionsLeft[side]--;
+      updateActivation(state, leftFrom, action.unitIds);
       const units = action.unitIds.map((id) => getUnit(state, id));
       const names = units.map((u) => u.short).join(', ');
       sideLog(state, side, dest, `${sideName(side)}: ${names} → ${GRAPH.node(dest).name}.`, 'move');
@@ -622,7 +658,7 @@ export function applyAction(prev: GameState, action: Action): GameState {
       break;
     }
     case 'airdrop': {
-      assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, [action.unitId]));
+      assertOk(busy(state) ?? canActivate(state, [action.unitId]));
       if (!airdropTargets(state, action.unitId).includes(action.to)) throw new Error('Invalid air assault target.');
       const u = getUnit(state, action.unitId);
       u.acted = true;
@@ -646,6 +682,8 @@ export function applyAction(prev: GameState, action: Action): GameState {
       } else {
         assertOk(canActivate(state, action.unitIds));
       }
+      const freeAttack = !pending && inActivation(state, action.unitIds);
+      const attackFrom = getUnit(state, action.unitIds[0]).node;
       if (!attackTargets(state, action.unitIds).includes(action.target)) throw new Error('Not an adjacent enemy.');
       const supplied = suppliedNodes(state, side);
       if (action.unitIds.some((id) => !supplied.has(getUnit(state, id).node))) {
@@ -662,13 +700,15 @@ export function applyAction(prev: GameState, action: Action): GameState {
           log(state, 'The Russian Logistics pool has run dry.', { kind: 'event' });
         }
       }
-      if (!pending) state.actionsLeft[side]--;
+      if (!pending && !freeAttack) state.actionsLeft[side]--;
       state.pending = null;
       resolveCombat(state, action.unitIds, action.target);
+      if (!pending) updateActivation(state, attackFrom, action.unitIds);
+      else if (state.activation) updateActivation(state, state.activation.node, []);
       break;
     }
     case 'demolish': {
-      assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, [action.unitId]));
+      assertOk(busy(state) ?? canActivate(state, [action.unitId]));
       if (!demolishTargets(state, action.unitId).includes(action.to)) throw new Error('No bridge to blow there.');
       const u = getUnit(state, action.unitId);
       u.acted = true;
@@ -679,7 +719,7 @@ export function applyAction(prev: GameState, action: Action): GameState {
       break;
     }
     case 'repair': {
-      assertOk(state.pending ? 'Finish the current action first.' : canActivate(state, [action.unitId]));
+      assertOk(busy(state) ?? canActivate(state, [action.unitId]));
       if (!repairTargets(state, action.unitId).includes(action.to)) throw new Error('No blown bridge to span there.');
       const u = getUnit(state, action.unitId);
       u.acted = true;
@@ -721,9 +761,16 @@ export function applyAction(prev: GameState, action: Action): GameState {
       state.pending = null;
       break;
     }
+    case 'finishStack': {
+      if (state.pending) throw new Error('Finish the current action first.');
+      if (!state.activation) throw new Error('No stack is moving.');
+      state.activation = null;
+      break;
+    }
     case 'pass': {
       if (state.winner) throw new Error('The game is over.');
       state.pending = null;
+      state.activation = null;
       state.passed[side] = true;
       state.actionsLeft[side] = 0;
       log(state, `${sideName(side)} passes for the rest of the day.`);
@@ -731,7 +778,8 @@ export function applyAction(prev: GameState, action: Action): GameState {
     }
   }
 
-  if (!state.pending && !state.winner) advanceTurn(state);
+  if (state.winner) state.activation = null;
+  if (!state.pending && !state.activation && !state.winner) advanceTurn(state);
   return state;
 }
 

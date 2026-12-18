@@ -147,6 +147,13 @@ export interface Pending {
   node: string;
 }
 
+export interface Activation {
+  /** Where the stack stood when the action began. */
+  node: string;
+  /** Units of the stack that are still at the origin and may act free. */
+  unitIds: string[];
+}
+
 /** One line of the war diary. */
 export interface LogEntry {
   day: number;
@@ -188,6 +195,12 @@ export interface GameState {
   passed: Record<Side, boolean>;
   active: Side;
   pending: Pending | null;
+  /**
+   * A stack that has started an action and may still split: its units that
+   * have not acted yet can move or attack from the origin, to any destination,
+   * as part of the same action. Missing in older saves.
+   */
+  activation?: Activation | null;
   units: Unit[];
   control: Record<string, Side>;
   log: LogEntry[];
@@ -221,4 +234,6 @@ export type Action =
   | { type: 'digIn'; unitIds: string[] }
   | { type: 'retreat'; unitIds: string[]; to: string }
   | { type: 'endActivation' }
+  /** Done with a stack that split: the rest of it stays put. */
+  | { type: 'finishStack' }
   | { type: 'pass' };

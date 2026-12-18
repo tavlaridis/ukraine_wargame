@@ -3,6 +3,7 @@ import { sideName } from '../engine/game';
 import { GRAPH } from '../engine/graph';
 import { buildReplay } from '../engine/replay';
 import { DATES, LAST_DAY, WEATHER_INFO } from '../engine/rules';
+import { WeatherIcon } from './Weather';
 import type { Action, GameState } from '../engine/types';
 import { Board } from './Board';
 
@@ -29,6 +30,8 @@ function describe(action: Action | null, before: GameState | null): string {
       return `${side} pulls ${action.unitIds.map(unit).join(', ')} back to ${GRAPH.node(action.to).name}.`;
     case 'endActivation':
       return `${side} does not attack.`;
+    case 'finishStack':
+      return `${side} leaves the rest of the stack in place.`;
     case 'pass':
       return `${side} passes.`;
   }
@@ -88,7 +91,7 @@ export function Replay({ final, onExit }: { final: GameState; onExit: () => void
           <div className="day">
             Replay · Day {s.day} <span className="date">{DATES[s.day - 1]} 2022</span>
           </div>
-          <div className="weather">{WEATHER_INFO[s.weather].label}</div>
+          <div className="weather"><WeatherIcon weather={s.weather} size={20} /> {WEATHER_INFO[s.weather].label}</div>
           <div>
             Step {i} of {frames.length - 1}
           </div>
