@@ -904,6 +904,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           onDecide={(option) => act({ type: 'decide', option })}
           onClose={() => setEventsShown((n) => n + 1)}
           remaining={events.length - eventsShown - 1}
+          viewer={viewer}
         />
       )}
       {handoff && !state.winner && !battle && (

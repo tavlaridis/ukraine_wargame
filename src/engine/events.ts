@@ -8,8 +8,8 @@ import { makeUnit, type UnitTemplate } from '../data/units';
 import { GRAPH } from './graph';
 import { nextRandom } from './rng';
 import { DATES, LOGISTICS_MAX } from './rules';
-import { arrivalNode, inflictLosses, sideName, spawnTerritorial, unitsAt } from './game';
-import type { EventModifier, GameState, Side, Unit } from './types';
+import { arrivalNode, inflictLosses, other, sideName, spawnTerritorial, visibleNodes } from './game';
+import type { EventModifier, FiredEvent, GameState, Side, Unit } from './types';
 
 /** Random events: the chance at each dawn (day 2 on) that one is drawn. */
 export const RANDOM_EVENT_CHANCE = 0.5;
@@ -209,7 +209,8 @@ export const EVENTS: GameEventDef[] = [
     title: 'Missiles hit Freedom Square',
     favours: 'RU',
     text: 'A cruise missile strikes the regional administration in central Kharkiv.',
-    when: (s) => unitsAt(s, 'kharkiv', 'UA').length > 0,
+    // Fires whenever Ukraine holds the city, so the popup itself never gives away whether troops are there.
+    when: (s) => s.control.kharkiv === 'UA',
     effects: [{ kind: 'strike', side: 'UA', at: ['kharkiv'] }],
   },
   {
@@ -422,7 +423,7 @@ export function fireDawnEvents(state: GameState) {
     const record = { day: state.day, id: e.id, results: [] as string[] };
     state.events.push(record);
     state.log.push({ day: state.day, text: `Event: ${e.title}${/[.?!”]$/.test(e.title) ? '' : '.'}`, kind: 'event' });
-    if (e.effects) record.results.push(...applyEffects(state, e.effects));
+    if (e.effects) applyEffects(state, e.effects, record);
     if (e.decision) {
       state.decision = { eventId: e.id, side: e.decision.side, resume: state.active };
       state.active = e.decision.side;
@@ -440,7 +441,7 @@ export function decide(state: GameState, option: number) {
   const record = [...(state.events ?? [])].reverse().find((e) => e.id === d.eventId)!;
   record.choice = option;
   state.log.push({ day: state.day, text: `${sideName(d.side)} decides: ${opt.label}.`, kind: 'event' });
-  record.results.push(...applyEffects(state, opt.effects));
+  applyEffects(state, opt.effects, record);
   state.decision = null;
   state.active = d.resume;
   // If the side to resume has nothing left today (an action taken away), hand over.
@@ -459,13 +460,24 @@ export function botDecision(state: GameState): number {
   return best;
 }
 
-/** Apply effects; returns what happened, in words. */
-function applyEffects(state: GameState, effects: EventEffect[]): string[] {
-  const out: string[] = [];
-  const say = (text: string) => {
+/**
+ * Apply effects and record what happened, in words. Under fog of war, a result
+ * that names a unit the other side cannot see reads more vaguely for that side.
+ */
+function applyEffects(state: GameState, effects: EventEffect[], record: FiredEvent) {
+  const out = record.results;
+  const say = (text: string, secret?: { side: Side; node: string; text: string }) => {
+    const from = secret && other(secret.side);
+    if (secret && from && state.options.fog && !visibleNodes(state, from).has(secret.node)) {
+      (record.masked ??= {})[out.length] = { from, text: secret.text };
+      state.log.push({ day: state.day, text, kind: 'event', hiddenFrom: from });
+      state.log.push({ day: state.day, text: secret.text, kind: 'event', onlyFor: from });
+    } else {
+      state.log.push({ day: state.day, text, kind: 'event' });
+    }
     out.push(text);
-    state.log.push({ day: state.day, text, kind: 'event' });
   };
+  const someUnit = (side: Side) => (side === 'RU' ? 'A Russian unit' : 'A Ukrainian unit');
   for (const ef of effects) {
     switch (ef.kind) {
       case 'actions': {
@@ -497,14 +509,20 @@ function applyEffects(state: GameState, effects: EventEffect[]): string[] {
           if (preferred.length) pool = preferred;
         }
         if (!pool.length) {
-          say('The strike finds no target.');
+          const at = ef.at?.length === 1 ? ef.at[0] : undefined;
+          say('The strike finds no target.', at ? { side: ef.side, node: at, text: 'What the strike hit is out of sight.' } : undefined);
           break;
         }
         const u = pool[Math.floor(eventRand(state) * pool.length)];
         const where = GRAPH.node(u.node).name;
         const name = u.short;
+        const node = u.node;
         inflictLosses(state, [u], 1);
-        say(u.steps > 0 ? `${name} loses a step at ${where}.` : `${name} is destroyed at ${where}.`);
+        say(u.steps > 0 ? `${name} loses a step at ${where}.` : `${name} is destroyed at ${where}.`, {
+          side: ef.side,
+          node,
+          text: `${someUnit(ef.side)} is hit somewhere out of sight.`,
+        });
         break;
       }
       case 'restore': {
@@ -517,7 +535,11 @@ function applyEffects(state: GameState, effects: EventEffect[]): string[] {
             break;
           }
           worn.steps++;
-          say(`${worn.short} regains a step at ${GRAPH.node(worn.node).name}.`);
+          say(`${worn.short} regains a step at ${GRAPH.node(worn.node).name}.`, {
+            side: ef.side,
+            node: worn.node,
+            text: `${someUnit(ef.side)} out of sight regains a step.`,
+          });
         }
         break;
       }
@@ -534,7 +556,8 @@ function applyEffects(state: GameState, effects: EventEffect[]): string[] {
       }
       case 'territorial': {
         const formed = spawnTerritorial(state);
-        say(formed ? `${formed.name} forms in ${GRAPH.node(formed.node).name}.` : 'No city has room for another brigade.');
+        if (formed) say(`${formed.name} forms in ${GRAPH.node(formed.node).name}.`, { side: 'UA', node: formed.node, text: 'A new Territorial Defence brigade forms somewhere out of sight.' });
+        else say('No city has room for another brigade.');
         break;
       }
       case 'modifier': {
@@ -548,7 +571,6 @@ function applyEffects(state: GameState, effects: EventEffect[]): string[] {
         break;
     }
   }
-  return out;
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
