@@ -107,28 +107,13 @@ select { font: inherit; border: 2px solid var(--ink); border-radius: 3px; backgr
 .float-toggle:active:not(:disabled) { transform: none; }
 /* Boxes without a header bar keep the toggle on the corner */
 .turn-box > .float-toggle,
-.weather-box > .float-toggle,
 .menu-box > .float-toggle { top: -9px; right: -9px; background: var(--ink); border-color: var(--ink); color: var(--paper); border-radius: 50%; }
-.weather-box { background: none; border: none; box-shadow: none; }
-.weather-box.folded { padding: 0; }
 .menu-box { padding: 7px; gap: 6px; background: var(--ink); }
 .menu-box button { padding: 3px 9px; font-size: 13px; box-shadow: 2px 2px 0 #000; border-color: #000; }
 .float-box.notice { background: var(--gold); border-color: var(--ink); font-weight: 600; }
 .float-box.error { background: #fff0ee; border-color: var(--ru); box-shadow: 4px 4px 0 var(--ru); }
 .float-box.combat { background: var(--grain), #fff1dcf5; border-color: var(--ink); }
 .float-box.selection { scrollbar-color: var(--ink-2) transparent; }
-
-/* ---------- Day and date: a stencilled tab in the corner ---------- */
-.date-corner {
-  background: var(--ink);
-  border-bottom-right-radius: 0;
-  border-bottom: 4px solid;
-  border-image: linear-gradient(90deg, var(--ru) 0 50%, var(--ua) 50% 100%) 1;
-  box-shadow: 0 4px 0 #0008, 0 6px 16px #0006;
-  padding: 6px 14px 7px 16px;
-}
-.date-corner.day { font: 400 22px var(--stencil); letter-spacing: 1px; }
-.date-corner .date { font: 500 14px var(--cond); color: var(--gold); letter-spacing: 1.5px; text-transform: uppercase; margin-left: 8px; }
 
 /* ---------- Turn box ---------- */
 .turn-banner {
@@ -162,24 +147,6 @@ select { font: inherit; border: 2px solid var(--ink); border-radius: 3px; backgr
 .objective span:last-child { font: 600 14px var(--cond); font-variant-numeric: tabular-nums; }
 .objective.done { color: var(--ru); }
 .or { font: 500 11px var(--cond); text-transform: uppercase; letter-spacing: 1.5px; color: var(--ink-2); font-style: normal; opacity: 0.7; }
-
-/* ---------- Weather ---------- */
-.weather-card { border: 2.5px solid var(--ink); border-radius: 4px; box-shadow: var(--hard), var(--lift) !important; position: relative; overflow: hidden; }
-.weather-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--wx, #888); }
-.weather-card { padding-left: 14px; }
-.weather-card.wx-clear { --wx: #f0b400; }
-.weather-card.wx-overcast { --wx: #8d949b; }
-.weather-card.wx-rain { --wx: #2f7fd0; }
-.weather-card.wx-mud { --wx: #7a5a32; }
-.wx-kicker { font: 500 11px var(--cond); letter-spacing: 2px; color: var(--ink-2); }
-.wx-label { font: 700 19px/1.1 var(--cond); text-transform: uppercase; letter-spacing: 0.5px; }
-.wx-actions { font: 500 11px var(--cond); text-transform: uppercase; }
-.wx-actions b { font: 400 30px var(--stencil); color: var(--ink); }
-.wx-outlook { border-top: 1.5px dashed #0003; font-family: var(--cond); text-transform: uppercase; letter-spacing: 0.5px; }
-.weather-badge { border: 2.5px solid var(--ink); border-radius: 4px; box-shadow: var(--hard); }
-.weather-badge b { font: 700 16px var(--cond); text-transform: uppercase; }
-.active-effects { border: 2px solid var(--ink); border-radius: 3px; box-shadow: var(--hard-sm); }
-.active-effects h3 { font: 600 12px var(--cond); letter-spacing: 1.5px; }
 
 /* ---------- Selected location panel ---------- */
 .unit-panel h4 { font: 600 13px var(--cond); letter-spacing: 2px; color: var(--ink); border-left: 4px solid var(--hot); padding-left: 6px; margin-top: 12px; }
@@ -316,3 +283,8 @@ table.oob caption { font: 600 14px var(--cond); text-transform: uppercase; lette
 .turn-banner .thinking { font-size: 16px; letter-spacing: 0.5px; }
 .event-card:has(.event-decision)::after { display: none; }
 .panel h2 { font: 400 22px var(--stencil); text-transform: uppercase; letter-spacing: 1px; margin: 0 0 4px; }
+.unit-adm { font: 600 12px var(--cond); letter-spacing: 0.5px; color: var(--ink); }
+/* The weather box keeps its original look (Angelo): restore its fold button */
+.weather-box > .float-toggle { top: -7px; right: -7px; width: 20px; height: 20px; border: 1px solid #5b4a2c88; border-radius: 50%; background: #fffaf0; color: #5b4a2c; font: 700 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0004; text-transform: none; letter-spacing: 0; opacity: 0.55; }
+.weather-box > .float-toggle:hover:not(:disabled) { background: #fff; color: #5b4a2c; }
+.weather-box:hover > .float-toggle, .weather-box.folded > .float-toggle { opacity: 1; }
