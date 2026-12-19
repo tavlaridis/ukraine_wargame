@@ -32,24 +32,24 @@ const B = (shape: BadgeShape, bg: string, fg: string, mark?: string): Badge => (
 // Standard profiles: [type, attack, defence, mp, steps].
 type Profile = [UnitType, number, number, number, number];
 const P = {
-  ruTankDiv: ['armour', 9, 5, 6, 4],
-  ruArmy: ['mech', 7, 5, 6, 4],
-  ruMotorArmy: ['motor', 6, 4, 6, 3],
-  ruDiv: ['mech', 6, 5, 6, 3],
-  ruVdv: ['airborne', 5, 4, 4, 3],
-  ruCorps: ['mech', 6, 5, 6, 3],
-  ruProxy: ['motor', 4, 4, 4, 3],
-  ruProxyBde: ['motor', 3, 3, 4, 2],
-  ruMotorBde: ['motor', 4, 4, 5, 3],
-  ruNaval: ['marines', 4, 5, 4, 3],
-  ruRosgv: ['guard', 4, 3, 5, 2],
-  uaTank: ['armour', 5, 5, 6, 3],
-  uaMech: ['mech', 4, 5, 6, 3],
-  uaMotor: ['motor', 3, 4, 6, 3],
-  uaAir: ['airborne', 4, 4, 6, 3],
-  uaMarine: ['marines', 3, 5, 4, 3],
-  uaGuard: ['guard', 3, 4, 6, 3],
-  uaMountain: ['motor', 3, 5, 5, 3],
+  ruTankDiv: ['armour', 9, 5, 8, 4],
+  ruArmy: ['mech', 7, 5, 8, 4],
+  ruMotorArmy: ['motor', 6, 4, 8, 3],
+  ruDiv: ['mech', 6, 5, 8, 3],
+  ruVdv: ['airborne', 5, 4, 5, 3],
+  ruCorps: ['mech', 6, 5, 8, 3],
+  ruProxy: ['motor', 4, 4, 5, 3],
+  ruProxyBde: ['motor', 3, 3, 5, 2],
+  ruMotorBde: ['motor', 4, 4, 6, 3],
+  ruNaval: ['marines', 4, 5, 5, 3],
+  ruRosgv: ['guard', 4, 3, 6, 2],
+  uaTank: ['armour', 5, 5, 8, 3],
+  uaMech: ['mech', 4, 5, 8, 3],
+  uaMotor: ['motor', 3, 4, 8, 3],
+  uaAir: ['airborne', 4, 4, 8, 3],
+  uaMarine: ['marines', 3, 5, 5, 3],
+  uaGuard: ['guard', 3, 4, 8, 3],
+  uaMountain: ['motor', 3, 5, 6, 3],
 } satisfies Record<string, Profile>;
 
 const T = (name: string, short: string, profile: Profile, badge: Badge): UnitTemplate => {
@@ -135,7 +135,7 @@ export const SETUP: Placement[] = [
   UA('bakhmut', DONBAS, T('54th Mechanized Brigade', '54 Mech', P.uaMech, B('shield', U.blue, U.white, '54'))),
   UA('volnovakha', DONBAS, T('53rd Mechanized Brigade', '53 Mech', P.uaMech, B('shield', U.white, U.blue, '53'))),
   UA('mariupol', 'Mariupol', T('36th Marine Brigade', '36 Mar', P.uaMarine, B('cross', U.blue, U.white, '36'))),
-  UA('mariupol', 'Mariupol', T('Azov Regiment (National Guard)', 'Azov', ['guard', 3, 5, 4, 2], B('circle', U.yellow, U.blue, 'A'))),
+  UA('mariupol', 'Mariupol', T('Azov Regiment (National Guard)', 'Azov', ['guard', 3, 5, 5, 2], B('circle', U.yellow, U.blue, 'A'))),
   // ---- Ukraine: south
   UA('kherson', 'Kherson', T('59th Motorized Brigade', '59 Mot', P.uaMotor, B('circle', U.blue, U.yellow, '59'))),
   UA('odesa', 'Odesa', T('28th Mechanized Brigade', '28 Mech', P.uaMech, B('shield', U.blue, U.white, '28'))),
@@ -151,7 +151,7 @@ const RF = (day: number, p: Placement): Reinforcement => ({ day, ...p });
 export const REINFORCEMENTS: Reinforcement[] = [
   // Russia: second echelons. Few and late: Russia peaks on day 1.
   RF(6, RU('belgorod', KHARKIV, T('1st Guards Tank Army (second echelon)', '1 GTA', P.ruTankDiv, B('diamond', R.black, R.gold, '1')))),
-  RF(10, RU('rostov', DONBAS, T('BARS volunteer detachments', 'BARS', ['motor', 3, 3, 5, 2], B('hex', R.black, R.gold, 'B')))),
+  RF(10, RU('rostov', DONBAS, T('BARS volunteer detachments', 'BARS', ['motor', 3, 3, 6, 2], B('hex', R.black, R.gold, 'B')))),
 
   // Ukraine: mobilised brigades and reserves arrive every day. Ukraine survives by
   // feeding them into the line faster than Russia can break it.
@@ -173,7 +173,7 @@ export const REINFORCEMENTS: Reinforcement[] = [
   RF(5, UA('rivne', 'Reserve', T('14th Mechanized Brigade', '14 Mech', P.uaMech, B('shield', U.red, U.yellow, '14')))),
   RF(6, UA('khmelnytskyi', 'Reserve', T('128th Mountain Assault Brigade', '128 MAB', P.uaMountain, B('triangle', U.green, U.white, '128')))),
   RF(7, UA('ternopil', 'Reserve', T('10th Mountain Assault Brigade', '10 MAB', P.uaMountain, B('triangle', U.blue, U.white, '10')))),
-  RF(8, UA('lviv', 'Reserve', T('International Legion', 'Int Leg', ['guard', 3, 4, 5, 2], B('circle', U.black, U.yellow, 'IL')))),
+  RF(8, UA('lviv', 'Reserve', T('International Legion', 'Int Leg', ['guard', 3, 4, 6, 2], B('circle', U.black, U.yellow, 'IL')))),
 ];
 
 /** Territorial Defence brigades: one forms each dawn from day 2 in the first listed city that Ukraine still holds. */
@@ -196,7 +196,7 @@ export const TERRITORIAL_DEFENCE: { node: string; name: string; short: string }[
   { node: 'kyiv', name: '130th Territorial Defence Battalion', short: '130 TD' },
 ];
 
-export const TD_STATS = { type: 'territorial' as UnitType, attack: 1, defence: 3, mp: 3, steps: 2 };
+export const TD_STATS = { type: 'territorial' as UnitType, attack: 1, defence: 3, mp: 4, steps: 2 };
 export const TD_BADGE: Badge = B('square', U.green, U.yellow, 'TD');
 
 export function makeUnit(id: string, p: Pick<Placement, 'side' | 'node' | 'unit'>): Unit {

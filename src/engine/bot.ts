@@ -39,6 +39,9 @@ import { CRT } from './rules';
 import { botDecision } from './events';
 import type { Action, Difficulty, GameState, Side, Unit } from './types';
 
+/** Extra pull of an air assault onto an airfield over any other drop zone. */
+const AIRFIELD_DROP_BONUS = 3;
+
 /** What the bot thinks one step lost to a free hit on leaving contact is worth. */
 const PURSUIT_STEP_COST = 2;
 
@@ -320,6 +323,8 @@ function botRussia(state: GameState): Action {
           if (!supplied.has(dest)) continue;
           let score = (pot.get(dest)! - pot.get(node)!) * weight * 1.2 + ruValue(state, dest) * 0.6 - holdCost(1);
           if (ring.has(dest) && friends0(dest) === 0) score += ring.get(dest)! * 0.8;
+          // Seizing an airfield lets the transports land: the drop the planners wanted.
+          if (GRAPH.has(dest, 'airfield')) score += AIRFIELD_DROP_BONUS;
           if (uaNear(dest)) {
             let follow = 0;
             for (const nb of GRAPH.neighbours(dest)) {

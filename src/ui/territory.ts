@@ -33,7 +33,7 @@ function inRing(x: number, y: number, ring: Pt[]): boolean {
 const landOf = (x: number, y: number) => LAND.findIndex((r) => inRing(x, y, r));
 
 /** Grid spacing of the field, in board units. */
-const STEP = 6;
+const STEP = 8;
 /** How far a location's vote reaches. Larger rounds the front more. */
 const SIGMA = 34;
 /** Votes from locations further than this beyond the nearest one are ignored. */
