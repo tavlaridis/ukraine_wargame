@@ -109,7 +109,7 @@ export function Board({
   // Every counter is drawn from one flat list in the engine's unit order, so
   // React keeps each unit's element as it moves and the move can slide.
   const stackIndex = new Map<string, number>();
-  const counters: { unit: Unit; x: number; y: number }[] = [];
+  const counters: { unit: Unit; x: number; y: number; dx: number; dy: number }[] = [];
   const fogMarkers: { node: string; side: Side }[] = [];
   for (const n of GAME_MAP.nodes) {
     const stack = unitsAt(state, n.id);
@@ -125,7 +125,7 @@ export function Board({
     if (i === undefined) continue;
     const node = GRAPH.node(u.node);
     // Fan the stack up and to the right; the last unit is drawn on top.
-    counters.push({ unit: u, x: node.x - COUNTER_W / 2 + i * 5, y: node.y - COUNTER_H / 2 - i * 5 });
+    counters.push({ unit: u, x: node.x, y: node.y, dx: -COUNTER_W / 2 + i * 5, dy: -COUNTER_H / 2 - i * 5 });
   }
 
   return (
@@ -176,12 +176,12 @@ export function Board({
         const node = GRAPH.node(m.node);
         return (
           <g key={`fog-${m.node}`} data-node={m.node} pointerEvents="all" onMouseEnter={() => onHover(m.node)} onMouseLeave={() => onHover(null)}>
-            <UnknownCounter side={m.side} x={node.x - COUNTER_W / 2} y={node.y - COUNTER_H / 2} />
+            <UnknownCounter side={m.side} x={node.x} y={node.y} />
           </g>
         );
       })}
       {/* Counters answer the pointer like their location: hover for the summary, click to select. */}
-      {counters.map(({ unit, x, y }) => (
+      {counters.map(({ unit, x, y, dx, dy }) => (
         <g
           key={unit.id}
           data-node={unit.node}
@@ -190,18 +190,22 @@ export function Board({
           onMouseEnter={() => onHover(unit.node)}
           onMouseLeave={() => onHover(null)}
         >
-          <Counter unit={unit} x={x} y={y} animate selected={selectedUnits.includes(unit.id)} faded={unit.acted && unit.side === state.active} />
+          <Counter unit={unit} x={x} y={y} onMap={{ dx, dy }} animate selected={selectedUnits.includes(unit.id)} faded={unit.acted && unit.side === state.active} />
         </g>
       ))}
       {moveCosts &&
         [...moveCosts].map(([id, cost]) => {
           const n = GRAPH.node(id);
           return (
-            <g key={`mp-${id}`} className="mp-badge" pointerEvents="none" transform={`translate(${n.x + 36},${n.y})`}>
-              <rect x={-17} y={-9} width={34} height={18} rx={9} fill="#1b5e20" stroke="#fff" strokeWidth={1.5} />
-              <text y={4.5} textAnchor="middle" fill="#fff" fontSize={11} fontWeight="bold" fontFamily="system-ui, sans-serif">
-                {cost} MP
-              </text>
+            <g key={`mp-${id}`} className="mp-badge" pointerEvents="none" transform={`translate(${n.x},${n.y})`}>
+              <g className="zoom-scaled">
+                <g transform="translate(36,0)">
+                  <rect x={-17} y={-9} width={34} height={18} rx={9} fill="#1b5e20" stroke="#fff" strokeWidth={1.5} />
+                  <text y={4.5} textAnchor="middle" fill="#fff" fontSize={11} fontWeight="bold" fontFamily="system-ui, sans-serif">
+                    {cost} MP
+                  </text>
+                </g>
+              </g>
             </g>
           );
         })}

@@ -232,10 +232,17 @@ export const Counter = memo(function Counter({
   selected,
   faded,
   animate,
+  onMap,
 }: {
   unit: Unit;
+  /** Top-left corner, or with `onMap` the location's centre. */
   x: number;
   y: number;
+  /**
+   * On the board: the card's top-left as an offset from (x, y), in card units.
+   * The card is then scaled about (x, y) with the zoom (.zoom-scaled).
+   */
+  onMap?: { dx: number; dy: number };
   selected?: boolean;
   faded?: boolean;
   /** Slide to a new position instead of jumping (CSS transition on the board). */
@@ -251,65 +258,79 @@ export const Counter = memo(function Counter({
   const hp = hpColour(unit.steps, unit.maxSteps);
   return (
     <g {...place} opacity={faded ? 0.55 : 1} data-unit={unit.id}>
-      {/* hit points: a bar hanging off the bottom of the card, one segment per step, coloured by how much is left */}
-      <path
-        d={`M 0 ${COUNTER_H - 3} H ${COUNTER_W} V ${COUNTER_H + HP_BAR_H - 2} Q ${COUNTER_W} ${COUNTER_H + HP_BAR_H} ${COUNTER_W - 2} ${COUNTER_H + HP_BAR_H} H 2 Q 0 ${COUNTER_H + HP_BAR_H} 0 ${COUNTER_H + HP_BAR_H - 2} Z`}
-        fill="#1d1d1b"
-      />
-      {Array.from({ length: unit.maxSteps }, (_, i) => (
-        <rect
-          key={`s${i}`}
-          x={1 + i * (pipW + pipGap)}
-          y={COUNTER_H + 0.8}
-          width={pipW}
-          height={HP_BAR_H - 1.8}
-          rx={0.8}
-          fill={i < unit.steps ? hp : '#4a4a46'}
+      <OnMap at={onMap}>
+        {/* hit points: a bar hanging off the bottom of the card, one segment per step, coloured by how much is left */}
+        <path
+          d={`M 0 ${COUNTER_H - 3} H ${COUNTER_W} V ${COUNTER_H + HP_BAR_H - 2} Q ${COUNTER_W} ${COUNTER_H + HP_BAR_H} ${COUNTER_W - 2} ${COUNTER_H + HP_BAR_H} H 2 Q 0 ${COUNTER_H + HP_BAR_H} 0 ${COUNTER_H + HP_BAR_H - 2} Z`}
+          fill="#1d1d1b"
         />
-      ))}
-      <rect
-        width={COUNTER_W}
-        height={COUNTER_H}
-        rx={3}
-        fill={c.fill}
-        stroke={selected ? '#fff' : c.edge}
-        strokeWidth={selected ? 2.5 : 1.2}
-      />
-      {/* left column: insignia, then attack over defence; the unit type sits just right of the column, near the card's centre.
-          Name, movement and status are in the hover tooltip. */}
-      {unit.badge && <BadgeIcon badge={unit.badge} x={2} y={2.5} s={10} />}
-      {[cur.attack, cur.defence].map((v, i) => (
-        <text
-          key={i}
-          x={7}
-          y={22 + i * 9}
-          fontSize={9}
-          textAnchor="middle"
-          fontWeight={800}
-          fill={c.text}
-          fontFamily="system-ui, sans-serif"
+        {Array.from({ length: unit.maxSteps }, (_, i) => (
+          <rect
+            key={`s${i}`}
+            x={1 + i * (pipW + pipGap)}
+            y={COUNTER_H + 0.8}
+            width={pipW}
+            height={HP_BAR_H - 1.8}
+            rx={0.8}
+            fill={i < unit.steps ? hp : '#4a4a46'}
+          />
+        ))}
+        <rect
+          width={COUNTER_W}
+          height={COUNTER_H}
+          rx={3}
+          fill={c.fill}
+          stroke={selected ? '#fff' : c.edge}
+          strokeWidth={selected ? 2.5 : 1.2}
+        />
+        {/* left column: insignia, then attack over defence; the unit type sits just right of the column, near the card's centre.
+            Name, movement and status are in the hover tooltip. */}
+        {unit.badge && <BadgeIcon badge={unit.badge} x={2} y={2.5} s={10} />}
+        {[cur.attack, cur.defence].map((v, i) => (
+          <text
+            key={i}
+            x={7}
+            y={22 + i * 9}
+            fontSize={9}
+            textAnchor="middle"
+            fontWeight={800}
+            fill={c.text}
+            fontFamily="system-ui, sans-serif"
+          >
+            {v}
+          </text>
+        ))}
+        <g
+          transform={`translate(${SYMBOL_X},${(COUNTER_H - 11 * SYMBOL_SCALE) / 2}) scale(${SYMBOL_SCALE})`}
         >
-          {v}
-        </text>
-      ))}
-      <g
-        transform={`translate(${SYMBOL_X},${(COUNTER_H - 11 * SYMBOL_SCALE) / 2}) scale(${SYMBOL_SCALE})`}
-      >
-        <TypeSymbol unit={unit} x={0} y={0} w={17} h={11} stroke={c.text} />
-      </g>
+          <TypeSymbol unit={unit} x={0} y={0} w={17} h={11} stroke={c.text} />
+        </g>
+      </OnMap>
     </g>
   );
 });
+
+/** Scales its contents about the current origin with the zoom, after shifting them by `at`. */
+function OnMap({ at, children }: { at?: { dx: number; dy: number }; children: React.ReactNode }) {
+  if (!at) return <>{children}</>;
+  return (
+    <g className="zoom-scaled">
+      <g transform={`translate(${at.dx},${at.dy})`}>{children}</g>
+    </g>
+  );
+}
 
 /** Fog of war: an enemy stack the viewer knows is there but cannot identify. */
 export function UnknownCounter({ side, x, y }: { side: Side; x: number; y: number }) {
   const c = SIDE_COLOURS[side];
   return (
     <g transform={`translate(${x},${y})`}>
-      <rect width={COUNTER_W} height={COUNTER_H} rx={3} fill={c.fill} stroke={c.edge} strokeWidth={1.2} opacity={0.8} />
-      <text x={COUNTER_W / 2} y={23} fontSize={20} textAnchor="middle" fill={c.text} fontWeight={800}>
-        ?
-      </text>
+      <OnMap at={{ dx: -COUNTER_W / 2, dy: -COUNTER_H / 2 }}>
+        <rect width={COUNTER_W} height={COUNTER_H} rx={3} fill={c.fill} stroke={c.edge} strokeWidth={1.2} opacity={0.8} />
+        <text x={COUNTER_W / 2} y={23} fontSize={20} textAnchor="middle" fill={c.text} fontWeight={800}>
+          ?
+        </text>
+      </OnMap>
     </g>
   );
 }

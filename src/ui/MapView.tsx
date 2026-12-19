@@ -53,6 +53,22 @@ interface View {
 
 const FULL: View = { x: 0, y: 0, w: MAP_WIDTH, h: MAP_HEIGHT };
 
+/** 0 = counters grow with the map, 1 = counters keep one size on screen. */
+const COUNTER_ZOOM_DAMPING = 0.6;
+
+/**
+ * How much bigger (or smaller) than their map size counters are drawn, given
+ * the zoom (`scale`, pixels per map unit). Counters follow the zoom, but more
+ * gently than the map: zoomed out they stay big enough to read, zoomed in they
+ * don't swallow the roads around them. At 1 pixel per map unit they are drawn
+ * at their own size. Board layers pick it up from the --counter-k CSS variable
+ * (see .zoom-scaled), which is updated live during a pan or zoom gesture.
+ */
+export function counterScale(scale: number): number {
+  if (!(scale > 0)) return 1;
+  return Math.min(Math.max(scale ** -COUNTER_ZOOM_DAMPING, 0.45), 1.35);
+}
+
 export interface MapViewProps {
   map: GameMap;
   /** Who holds each node; defaults to each node's starting owner. */
@@ -91,6 +107,8 @@ export interface ScreenPoint {
   height: number;
   /** Map units to pixels at the current zoom. */
   scale: number;
+  /** How much counters are scaled up or down at this zoom (counterScale). */
+  counterK: number;
 }
 
 function NodeMarker({ node, owner }: { node: MapNode; owner: Side }) {
@@ -151,7 +169,11 @@ export function MapView(props: MapViewProps) {
   function setView(v: View) {
     window.clearTimeout(wheelTimer.current);
     liveRef.current = v;
-    if (layersRef.current) layersRef.current.style.transform = '';
+    const el = layersRef.current;
+    if (el) {
+      el.style.transform = '';
+      el.style.setProperty('--counter-k', String(counterScale(Math.min(el.clientWidth / v.w, el.clientHeight / v.h))));
+    }
     setViewState(v);
   }
 
@@ -170,6 +192,7 @@ export function MapView(props: MapViewProps) {
     const tx = ox * (1 - k) + (c.x - v.x) * s * k;
     const ty = oy * (1 - k) + (c.y - v.y) * s * k;
     el.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    el.style.setProperty('--counter-k', String(counterScale(s * k)));
   }
 
   const drag = useRef<{
@@ -188,6 +211,8 @@ export function MapView(props: MapViewProps) {
     const svg = svgRef.current!;
     const measure = () => {
       setSize({ w: svg.clientWidth, h: svg.clientHeight });
+      const l0 = liveRef.current;
+      layersRef.current?.style.setProperty('--counter-k', String(counterScale(Math.min(svg.clientWidth / l0.w, svg.clientHeight / l0.h))));
       // A new window shape can bring the map's edge into sight; pull the view back.
       const v = clampView(liveRef.current);
       const l = liveRef.current;
@@ -210,6 +235,7 @@ export function MapView(props: MapViewProps) {
       width: size.w,
       height: size.h,
       scale,
+      counterK: counterScale(scale),
     };
   }
 
