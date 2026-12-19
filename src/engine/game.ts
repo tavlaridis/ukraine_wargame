@@ -124,7 +124,9 @@ export const DAWN_HOUR = 6;
 export const DUSK_HOUR = 18;
 
 export function logFor(state: GameState, viewer: Side | null): LogEntry[] {
-  return viewer ? state.log.filter((e) => e.hiddenFrom !== viewer) : state.log;
+  return viewer
+    ? state.log.filter((e) => e.hiddenFrom !== viewer && (!e.onlyFor || e.onlyFor === viewer))
+    : state.log.filter((e) => !e.onlyFor);
 }
 
 function setDailyActions(state: GameState) {

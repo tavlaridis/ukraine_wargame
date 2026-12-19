@@ -69,7 +69,7 @@ export function Replay({ final, onExit }: { final: GameState; onExit: () => void
 
   const frame = frames[i];
   const s = frame.state;
-  const lines = final.log.slice(frame.logFrom, frame.logTo);
+  const lines = final.log.slice(frame.logFrom, frame.logTo).filter((e) => !e.onlyFor);
   const dayStart = (d: number) => frames.findIndex((f) => f.state.day === d);
   const jumpDay = (d: number) => {
     const idx = dayStart(Math.max(1, Math.min(LAST_DAY, d)));

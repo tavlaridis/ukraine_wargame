@@ -16,8 +16,11 @@ export function EventPopup({
   onDecide,
   onClose,
   remaining,
+  viewer,
 }: {
   event: FiredEvent;
+  /** Whose eyes the popup is read through under fog of war (null: everything shown). */
+  viewer: Side | null;
   /** This screen's player answers the decision now. */
   canDecide: boolean;
   /** The computer is still deciding. */
@@ -77,7 +80,7 @@ export function EventPopup({
         {!open && event.results.length > 0 && (
           <ul className="event-results">
             {event.results.map((r, i) => (
-              <li key={i}>{r}</li>
+              <li key={i}>{viewer && event.masked?.[i]?.from === viewer ? event.masked[i].text : r}</li>
             ))}
           </ul>
         )}

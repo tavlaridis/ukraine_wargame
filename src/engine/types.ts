@@ -160,6 +160,8 @@ export interface LogEntry {
   text: string;
   /** Fog of war: the other side did not see this happen. */
   hiddenFrom?: Side;
+  /** Fog of war: what only this side reads, in place of an entry hidden from it. */
+  onlyFor?: Side;
   /** Day headers and other markers, for display. */
   kind?: 'day' | 'combat' | 'move' | 'event';
 }
@@ -181,6 +183,11 @@ export interface FiredEvent {
   id: string;
   /** What the event did, in words ("2 GTA loses a step at Konotop."). */
   results: string[];
+  /**
+   * Fog of war: results (by index into `results`) that name units the other
+   * side cannot see, with the vaguer words that side reads instead.
+   */
+  masked?: Record<number, { from: Side; text: string }>;
   /** For a decision: the option chosen, once chosen. */
   choice?: number;
 }
