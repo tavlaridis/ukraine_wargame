@@ -782,7 +782,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           overlay={tooltip}
         />
         <WeatherSky weather={state.weather} />
-        {!state.winner && <ReinforcementTicker day={state.day} onHoverNode={setArrivalHover} />}
+        {!state.winner && <ReinforcementTicker state={state} onHoverNode={setArrivalHover} />}
         {preview && hover && (
           <div className="odds-tip">
             <b>Attack {GRAPH.node(hover).name}</b>
