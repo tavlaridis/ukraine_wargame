@@ -3,9 +3,9 @@ import type { UnitType, Weather } from './types';
 
 export const LAST_DAY = 14;
 export const STACK_LIMIT = 3;
-export const RU_SUPPLY_RANGE = 5; // edges from a Russian depot
-export const AIRDROP_RANGE = 3; // edges an air assault can jump
-export const AIRFIELD_DROP_RANGE = 5; // edges an air assault can jump onto an airfield
+export const RU_SUPPLY_RANGE = 7; // edges from a Russian depot
+export const AIRDROP_RANGE = 4; // edges an air assault can jump
+export const AIRFIELD_DROP_RANGE = 6; // edges an air assault can jump onto an airfield
 export const WESTERN_AID_DAY = 6;
 export const INITIATIVE_DRIFT_DAYS = [4, 8, 11];
 /** Opening strike: extra Russian actions on day 1 only, the planned invasion's first blow. */
@@ -17,7 +17,7 @@ export const LOGISTICS_START = 8;
 export const LOGISTICS_DAILY = 3;
 export const LOGISTICS_MAX = 8;
 export const LOGISTICS_FREE_RANGE = 1;
-export const LOGISTICS_FAR_RANGE = 3;
+export const LOGISTICS_FAR_RANGE = 4;
 /** Bridges Ukraine can blow in a game, from DEMOLITION_FIRST_DAY on (day 1 is the surprise). */
 export const DEMOLITION_CHARGES = 3;
 export const DEMOLITION_FIRST_DAY = 2;

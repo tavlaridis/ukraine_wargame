@@ -16,8 +16,8 @@ describe('territory shading', () => {
     const d = field((n) => crimea.has(n.id));
     const xs = [...d.matchAll(/[MQ ]?(-?\d+\.\d) (-?\d+\.\d)/g)].map((m) => Number(m[1]));
     const ys = [...d.matchAll(/[MQ ]?(-?\d+\.\d) (-?\d+\.\d)/g)].map((m) => Number(m[2]));
-    expect(Math.min(...xs)).toBeLessThan(1070); // Tarkhankut, the west tip
-    expect(Math.max(...ys)).toBeGreaterThan(1300); // the south coast
+    expect(Math.min(...xs)).toBeLessThan(1498); // Tarkhankut, the west tip
+    expect(Math.max(...ys)).toBeGreaterThan(1820); // the south coast
   });
 
   it('is quick enough to redraw every turn', () => {

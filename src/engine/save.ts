@@ -61,6 +61,7 @@ function migrate(s: GameState): GameState {
     s.decision = null;
     s.modifiers = [];
   }
+  fillNewLocations(s);
   if (!Array.isArray(old.history)) {
     s.history = [];
     s.noReplay = true;
@@ -80,5 +81,19 @@ function checkState(s: GameState | undefined): asserts s is GameState {
     if (!GRAPH.nodes.has(u.node)) bad(`unit ${u.short ?? u.id} stands on unknown location "${u.node}" (saved on an older map?)`);
     if (!u.badge) bad('it was saved before unit insignia existed');
   }
-  for (const id of GRAPH.nodes.keys()) if (!(id in s.control)) bad(`location "${id}" is missing (saved on an older map?)`);
+  if (!Object.keys(s.control).some((id) => GRAPH.nodes.has(id))) bad('none of its locations are on this map');
+}
+
+/**
+ * A save from before the map gained locations has no owner for them: each new
+ * location goes to whoever held the nearest location the save does know.
+ */
+function fillNewLocations(s: GameState): void {
+  const known = [...GRAPH.nodes.values()].filter((n) => n.id in s.control);
+  for (const n of GRAPH.nodes.values()) {
+    if (n.id in s.control) continue;
+    let best = known[0];
+    for (const k of known) if (Math.hypot(k.x - n.x, k.y - n.y) < Math.hypot(best.x - n.x, best.y - n.y)) best = k;
+    s.control[n.id] = s.control[best.id];
+  }
 }

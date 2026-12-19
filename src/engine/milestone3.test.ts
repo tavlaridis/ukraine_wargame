@@ -36,7 +36,8 @@ describe('logistics', () => {
     expect(logisticsCost('RU', 'khoiniki')).toBe(0);
     expect(logisticsCost('RU', 'chernobyl')).toBe(0);
     expect(logisticsCost('RU', 'kherson')).toBe(1);
-    expect(logisticsCost('RU', 'kyiv')).toBe(2);
+    expect(logisticsCost('RU', 'kyiv')).toBe(1);
+    expect(logisticsCost('RU', 'vasylkiv')).toBe(2);
     expect(logisticsCost('UA', 'kyiv')).toBe(0);
   });
 
@@ -44,10 +45,10 @@ describe('logistics', () => {
     let s = newGame(1, HOT_SEAT);
     const vdv = unitsAt(s, 'khoiniki', 'RU').find((u) => u.type === 'airborne')!;
     s = applyAction(s, { type: 'airdrop', unitId: vdv.id, to: 'hostomel' });
-    const broke = { ...s, logistics: 1 };
+    const broke = { ...s, logistics: 0 };
     expect(() => applyAction(broke, { type: 'attack', unitIds: [vdv.id], target: 'kyiv' })).toThrow(/Not enough Logistics/);
     const after = applyAction(s, { type: 'attack', unitIds: [vdv.id], target: 'kyiv' });
-    expect(after.logistics).toBe(s.logistics - 2);
+    expect(after.logistics).toBe(s.logistics - 1);
   });
 
   it('refills each dawn up to the maximum', () => {
@@ -71,13 +72,16 @@ describe('bridges', () => {
   it('can be blown from day 2, uses a charge and closes the road to heavy units', () => {
     let s: GameState = { ...newGame(1, HOT_SEAT), day: 2, active: 'UA' };
     const guard = kyivGuard(s);
-    expect(demolishTargets(s, guard.id).sort()).toEqual(['hostomel', 'makariv']);
+    expect(demolishTargets(s, guard.id).sort()).toEqual(['hostomel']);
     s = applyAction(s, { type: 'demolish', unitId: guard.id, to: 'hostomel' });
     expect(s.blownBridges).toEqual([edgeKey('kyiv', 'hostomel')]);
     expect(s.charges).toBe(DEMOLITION_CHARGES - 1);
 
     // A Russian armoured column at Hostomel can no longer drive across.
-    s.units = s.units.filter((u) => u.node !== 'kyiv');
+    // Irpin, the way round, is held by a Ukrainian unit.
+    s.units = s.units.filter((u) => u.node !== 'kyiv' && u.node !== 'irpin');
+    guard.node = 'irpin';
+    s.units.push(guard);
     const tank = s.units.find((u) => u.side === 'RU' && u.type === 'mech')!;
     tank.node = 'hostomel';
     tank.acted = false;

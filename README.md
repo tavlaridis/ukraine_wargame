@@ -70,7 +70,7 @@ npm run dev      # open the printed localhost URL
 
 ## Features
 
-- **Full map of Ukraine:** 103 locations joined by highways, roads and tracks,
+- **Full map of Ukraine:** 198 towns and cities at their real positions, joined by highways, roads and tracks,
   drawn as winding atlas-style roads, with rivers, bridges, coastline and
   oblast borders. Russian-held land is shaded red.
 - **Real orders of battle:** about 50 formations at the start, each with its own

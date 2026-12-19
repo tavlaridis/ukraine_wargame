@@ -2,7 +2,7 @@
 // not squashed at Ukraine's latitude (cos 48.5° ≈ 0.66).
 export const LON0 = 22.0;
 export const LAT0 = 53.2;
-export const SCALE = 100;
+export const SCALE = 140;
 export const LAT_SCALE = 1.5;
 
 export function project(lon: number, lat: number): { x: number; y: number } {
