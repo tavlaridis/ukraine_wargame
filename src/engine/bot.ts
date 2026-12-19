@@ -255,11 +255,21 @@ function ruAttackScore(state: GameState, ids: string[], target: string, ring: Ma
   );
 }
 
+/**
+ * The units that just moved in a move-then-attack. Idle units already on the
+ * location may join, but the bot leaves them out: it does not weigh what they
+ * give up (trenches, their own action), and throwing them in cost both sides.
+ */
+function pendingMovers(state: GameState): string[] {
+  return state.pending!.unitIds.filter((id) => state.units.find((u) => u.id === id)?.acted);
+}
+
 function botRussia(state: GameState): Action {
   if (state.pending) {
-    const scored = attackTargets(state, state.pending.unitIds).map((t) => ({
-      score: ruAttackScore(state, state.pending!.unitIds, t, ruRing(state)),
-      action: { type: 'attack', unitIds: state.pending!.unitIds, target: t } as Action,
+    const movers = pendingMovers(state);
+    const scored = attackTargets(state, movers).map((t) => ({
+      score: ruAttackScore(state, movers, t, ruRing(state)),
+      action: { type: 'attack', unitIds: movers, target: t } as Action,
     }));
     const top = best(scored);
     return top && top.score > 0.5 ? top.action : { type: 'endActivation' };
@@ -392,9 +402,10 @@ const uaDefence = (units: Unit[], node: string) =>
 
 function botUkraine(state: GameState): Action {
   if (state.pending) {
-    const scored = attackTargets(state, state.pending.unitIds).map((t) => ({
-      score: uaAttackScore(state, state.pending!.unitIds, t, state.pending!.node, 0),
-      action: { type: 'attack', unitIds: state.pending!.unitIds, target: t } as Action,
+    const movers = pendingMovers(state);
+    const scored = attackTargets(state, movers).map((t) => ({
+      score: uaAttackScore(state, movers, t, state.pending!.node, 0),
+      action: { type: 'attack', unitIds: movers, target: t } as Action,
     }));
     const top = best(scored);
     return top && top.score > 1 ? top.action : { type: 'endActivation' };
