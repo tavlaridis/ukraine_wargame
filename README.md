@@ -40,6 +40,9 @@ npm run dev      # open the printed localhost URL
   computer's difficulty (easy, normal, hard).
 - Each day starts with weather and initiative, which set how many actions each
   side gets. Sides alternate actions; the side with the initiative goes first.
+  The side holding the initiative can also spend it, one step at a time, to
+  push an attack (+1 column) or seize the moment (two actions in a row); each
+  step spent costs an action tomorrow.
   The bar beside the date shows the hour as the day runs from dawn to
   dusk.
 - The map fills the screen. The day and date sit in the **top-left corner**;

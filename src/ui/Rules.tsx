@@ -16,6 +16,7 @@ import {
   REPAIR_COST,
   RU_AIR_RECON_RANGE,
   INITIATIVE_DRIFT_DAYS,
+  INITIATIVE_PUSH_COLUMNS,
   OPENING_STRIKE_ACTIONS,
   LAST_DAY,
   PURSUIT_HIT_ROLL,
@@ -102,6 +103,18 @@ function HowToPlay() {
           The side with the initiative gets +1 action per point. It starts at Russia +3. Taking cities and destroying units
           pull it your way; failed attacks, losses and supply problems push it away. It drifts toward Ukraine on days{' '}
           {INITIATIVE_DRIFT_DAYS.join(', ')} as the shock wears off.
+        </li>
+        <li>
+          <b>Spending initiative.</b> The side holding the initiative may spend it, one step at a time, on its own turn. Each step
+          spent moves the track one step toward the enemy, so it costs an action tomorrow (and perhaps the first move).
+          <ul>
+            <li>
+              <b>Push an attack</b>: +{INITIATIVE_PUSH_COLUMNS} column on one attack.
+            </li>
+            <li>
+              <b>Seize the moment</b>: take your next two actions in a row, before the enemy can answer (needs two actions left).
+            </li>
+          </ul>
         </li>
         <li>
           Opening strike: on day 1 Russia gets {OPENING_STRIKE_ACTIONS} extra actions, the planned first blow before Ukraine can react.

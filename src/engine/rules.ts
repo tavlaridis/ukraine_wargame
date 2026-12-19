@@ -8,6 +8,12 @@ export const AIRDROP_RANGE = 4; // edges an air assault can jump
 export const AIRFIELD_DROP_RANGE = 6; // edges an air assault can jump onto an airfield
 export const WESTERN_AID_DAY = 6;
 export const INITIATIVE_DRIFT_DAYS = [4, 8, 11];
+/**
+ * Spending initiative: the side holding it may give up one step (the track
+ * moves one step toward the enemy, so tomorrow it has one action fewer) to
+ * push an attack (+columns) or to seize the moment (act twice in a row).
+ */
+export const INITIATIVE_PUSH_COLUMNS = 1;
 /** Opening strike: extra Russian actions on day 1 only, the planned invasion's first blow. */
 export const OPENING_STRIKE_ACTIONS = 2;
 

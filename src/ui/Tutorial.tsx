@@ -157,6 +157,11 @@ const STEPS: Step[] = [
           Russian attacks push initiative toward Ukraine.
         </p>
         <p>
+          Initiative is also something to spend. While you hold it, the turn box lets you <b>push</b> an attack (+1 column) or{' '}
+          <b>seize the moment</b> (two actions in a row). Each step spent moves the track toward the enemy, so you get one action
+          fewer tomorrow.
+        </p>
+        <p>
           The bar beside the date shows the hour: each action moves the day from dawn toward dusk. When you have nothing more to do,
           press “Pass for the rest of the day”. The day ends when both sides are done.
         </p>

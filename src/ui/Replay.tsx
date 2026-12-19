@@ -18,7 +18,7 @@ function describe(action: Action | null, before: GameState | null): string {
     case 'move':
       return `${side} moves ${action.unitIds.map(unit).join(', ')} to ${GRAPH.node(action.to).name}.`;
     case 'attack':
-      return `${side} attacks ${GRAPH.node(action.target).name}.`;
+      return `${side} ${action.push ? 'spends initiative and pushes an attack on' : 'attacks'} ${GRAPH.node(action.target).name}.`;
     case 'airdrop':
       return `${side} air assault on ${GRAPH.node(action.to).name}.`;
     case 'demolish':
@@ -33,6 +33,8 @@ function describe(action: Action | null, before: GameState | null): string {
       return `${side} does not attack.`;
     case 'finishStack':
       return `${side} leaves the rest of the stack in place.`;
+    case 'seize':
+      return `${side} spends initiative to act twice in a row.`;
     case 'pass':
       return `${side} passes.`;
     case 'decide': {

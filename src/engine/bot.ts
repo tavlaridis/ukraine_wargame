@@ -23,6 +23,7 @@ import {
   airdropTargets,
   attackTargets,
   canDigIn,
+  initiativeHeld,
   demolishTargets,
   expectedPursuitLoss,
   holdColumn,
@@ -94,14 +95,14 @@ interface Estimate {
 }
 
 /** Expected result of an attack, read off the combat results table. `from` lets the bot price a move-then-attack. */
-export function estimate(state: GameState, ids: string[], target: string, from?: string): Estimate {
+export function estimate(state: GameState, ids: string[], target: string, from?: string, push = false): Estimate {
   let s = state;
   if (from) {
     const moving = new Set(ids);
     s = { ...state, units: state.units.map((u) => (moving.has(u.id) ? { ...u, node: from } : u)) };
   }
   const side = s.units.find((u) => u.id === ids[0])!.side;
-  const p = previewCombat(s, ids, target);
+  const p = previewCombat(s, ids, target, push);
   const defSteps = unitsAt(s, target, other(side)).reduce((n, u) => n + u.steps, 0);
   const hold = holdColumn(s, target, other(side));
   let pTake = 0;
@@ -516,6 +517,25 @@ export const DIFFICULTY_STYLE: Record<Difficulty, Omit<Style, 'seed'>> = {
   hard: { noise: 0, caution: 0, guard: 1 },
 };
 
+/**
+ * What the bot wants from spending a step of initiative on a pushed attack:
+ * the extra chance of taking the position times what it is worth, plus the
+ * extra defender losses. A step costs an action tomorrow (and maybe the first
+ * move), so it only pushes for objectives. Exported so balance sims can tune it.
+ */
+export const PUSH = { threshold: 6, stepValue: 2 };
+
+function withPush(state: GameState, action: Action): Action {
+  if (action.type !== 'attack' || initiativeHeld(state, state.active) < 1) return action;
+  const plain = estimate(state, action.unitIds, action.target);
+  const pushed = estimate(state, action.unitIds, action.target, undefined, true);
+  if (pushed.column === plain.column) return action;
+  const stake =
+    state.active === 'RU' ? Math.max(ruValue(state, action.target), ruRing(state).get(action.target) ?? 0) : uaValue(state, action.target) * 0.6;
+  const gain = (pushed.pTake - plain.pTake) * stake + (pushed.defLoss - plain.defLoss) * PUSH.stepValue - (pushed.attLoss - plain.attLoss) * PUSH.stepValue;
+  return gain >= PUSH.threshold ? { ...action, push: true } : action;
+}
+
 export function botAction(state: GameState): Action {
   const level = state.options.cpu === state.active ? (state.options.difficulty ?? 'normal') : 'normal';
   style = { ...DIFFICULTY_STYLE[level], seed: (state.rng ^ (state.history.length * 2654435761)) >>> 0 };
@@ -528,7 +548,7 @@ export function botAction(state: GameState): Action {
     // The bot plans whole moves, so it never splits a stack on purpose: once part
     // of one has gone, the rest stays where it is.
     if (state.activation && !state.pending) return { type: 'finishStack' };
-    return withSupplyCache(state, () => (state.active === 'RU' ? botRussia(state) : botUkraine(state)));
+    return withSupplyCache(state, () => withPush(state, state.active === 'RU' ? botRussia(state) : botUkraine(state)));
   } finally {
     style = NORMAL;
   }
