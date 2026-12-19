@@ -1295,23 +1295,29 @@ function dawn(state: GameState) {
   fireDawnEvents(state);
 }
 
-/** The next Territorial Defence brigade forms in the first listed city Ukraine holds with room. */
-export function spawnTerritorial(state: GameState): { name: string; node: string } | null {
+/** Index of the Territorial Defence brigade that would form now: the first listed city Ukraine holds with room. */
+export function nextTerritorialIndex(state: GameState): number | null {
   for (let i = state.tdSpawned; i < TERRITORIAL_DEFENCE.length; i++) {
     const td = TERRITORIAL_DEFENCE[i];
-    if (state.control[td.node] === 'UA' && unitsAt(state, td.node, 'UA').length < STACK_LIMIT && !enemyAt(state, td.node, 'UA')) {
-      state.units.push(
-        makeUnit(`u${state.nextUnitNumber++}`, {
-          side: 'UA',
-          node: td.node,
-          unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS },
-        }),
-      );
-      state.tdSpawned = i + 1;
-      return { name: td.name, node: td.node };
-    }
+    if (state.control[td.node] === 'UA' && unitsAt(state, td.node, 'UA').length < STACK_LIMIT && !enemyAt(state, td.node, 'UA')) return i;
   }
   return null;
+}
+
+/** The next Territorial Defence brigade forms in the first listed city Ukraine holds with room. */
+export function spawnTerritorial(state: GameState): { name: string; node: string } | null {
+  const i = nextTerritorialIndex(state);
+  if (i === null) return null;
+  const td = TERRITORIAL_DEFENCE[i];
+  state.units.push(
+    makeUnit(`u${state.nextUnitNumber++}`, {
+      side: 'UA',
+      node: td.node,
+      unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS },
+    }),
+  );
+  state.tdSpawned = i + 1;
+  return { name: td.name, node: td.node };
 }
 
 const canPlace = (state: GameState, node: string, side: Side) =>

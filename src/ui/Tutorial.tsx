@@ -193,7 +193,7 @@ const STEPS: Step[] = [
     focus: '.ticker',
     body: (
       <p>
-        Ukraine digs in, blows bridges in your path and brings reinforcements every day (the ticker along the bottom of the map shows who
+        Ukraine digs in, blows bridges in your path and brings reinforcements every day (the panel along the bottom of the map shows who
         arrives tomorrow; hover a place name to find it). From day 6 Western anti-tank weapons make Russian armour attacks weaker. The
         longer the war lasts, the harder it gets.
       </p>
