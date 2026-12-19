@@ -14,6 +14,7 @@ import {
   CPU_ACTION_BONUS,
   HEAVY,
   INITIATIVE_DRIFT_DAYS,
+  INITIATIVE_PUSH_COLUMNS,
   OPENING_STRIKE_ACTIONS,
   LAST_DAY,
   DEMOLITION_CHARGES,
@@ -142,6 +143,7 @@ function setDailyActions(state: GameState) {
   if (cpu) state.actionsLeft[cpu] = Math.max(1, state.actionsLeft[cpu] + CPU_ACTION_BONUS[state.options.difficulty ?? 'normal']);
   state.actionsAtDawn = { ...state.actionsLeft };
   state.passed = { RU: false, UA: false };
+  state.seized = null;
   state.active = state.initiative >= 0 ? 'RU' : 'UA';
   log(
     state,
@@ -523,7 +525,7 @@ export interface CombatPreview {
   logisticsCost: number;
 }
 
-export function previewCombat(state: GameState, unitIds: string[], target: string): CombatPreview {
+export function previewCombat(state: GameState, unitIds: string[], target: string, push = false): CombatPreview {
   const attackers = unitIds.map((id) => getUnit(state, id));
   const side = attackers[0].side;
   const from = attackers[0].node;
@@ -581,6 +583,10 @@ export function previewCombat(state: GameState, unitIds: string[], target: strin
   if (state.weather === 'mud' && edge !== 'highway') {
     column--;
     modifiers.push('Mud off the highway: −1 column');
+  }
+  if (push) {
+    column += INITIATIVE_PUSH_COLUMNS;
+    modifiers.push(`Initiative spent to push: +${INITIATIVE_PUSH_COLUMNS} column`);
   }
   column = Math.max(0, Math.min(CRT_COLUMNS.length - 1, column));
   return {
@@ -688,6 +694,21 @@ function updateActivation(state: GameState, origin: string, actedIds: string[]) 
 // ---------------------------------------------------------------------------
 // Actions
 
+/** Steps of initiative `side` holds (0 if the track is even or on the enemy's side). */
+export const initiativeHeld = (state: GameState, side: Side) => Math.max(0, side === 'RU' ? state.initiative : -state.initiative);
+
+/** Why `side` cannot spend initiative now, or null if it can. */
+export function cannotSpendInitiative(state: GameState, side: Side): string | null {
+  if (initiativeHeld(state, side) < 1) return 'You do not hold the initiative.';
+  return null;
+}
+
+function spendInitiative(state: GameState, side: Side, what: string) {
+  assertOk(cannotSpendInitiative(state, side));
+  state.initiative = clampInit(state.initiative + (side === 'RU' ? -1 : 1));
+  log(state, `${sideName(side)} spends initiative: ${what} (now ${fmtInit(state.initiative)}).`, { kind: 'event' });
+}
+
 export function applyAction(prev: GameState, action: Action): GameState {
   // The log and history only ever grow and their entries never change, so
   // share the entries instead of deep-copying them on every action.
@@ -774,9 +795,10 @@ export function applyAction(prev: GameState, action: Action): GameState {
           log(state, 'The Russian Logistics pool has run dry.', { kind: 'event' });
         }
       }
+      if (action.push) spendInitiative(state, side, `pushes the attack on ${GRAPH.node(action.target).name}`);
       if (!pending && !freeAttack) state.actionsLeft[side]--;
       state.pending = null;
-      resolveCombat(state, action.unitIds, action.target);
+      resolveCombat(state, action.unitIds, action.target, !!action.push);
       if (!pending) updateActivation(state, attackFrom, action.unitIds);
       else if (state.activation) updateActivation(state, state.activation.node, []);
       break;
@@ -829,6 +851,15 @@ export function applyAction(prev: GameState, action: Action): GameState {
       sideLog(state, side, from, `${sideName(side)}: ${units.map((u) => u.short).join(', ')} pull back from ${GRAPH.node(from).name} to ${GRAPH.node(action.to).name}.`, 'move');
       pursue(state, units, from);
       break;
+    }
+    case 'seize': {
+      if (state.pending || state.activation) throw new Error('Finish the current action first.');
+      if (state.seized === side) throw new Error('You have already seized the moment.');
+      if (state.actionsLeft[side] < 2) throw new Error('Seizing the moment needs two actions left.');
+      spendInitiative(state, side, 'seizes the moment and will act twice in a row');
+      state.seized = side;
+      // An order, not an action: the same side keeps the turn.
+      return state;
     }
     case 'endActivation': {
       if (!state.pending) throw new Error('No action in progress.');
@@ -1032,11 +1063,11 @@ function pursue(state: GameState, units: Unit[], from: string): Unit[] {
 const strengthAt = (state: GameState, node: string, side: Side) =>
   unitsAt(state, node, side).reduce((s, u) => s + strength(u.attack, u), 0);
 
-function resolveCombat(state: GameState, unitIds: string[], target: string) {
+function resolveCombat(state: GameState, unitIds: string[], target: string, push = false) {
   const attackers = unitIds.map((id) => getUnit(state, id));
   const side = attackers[0].side;
   const from = attackers[0].node;
-  const preview = previewCombat(state, unitIds, target);
+  const preview = previewCombat(state, unitIds, target, push);
   const defenders = unitsAt(state, target, other(side));
   const snapshot = { attackers: structuredClone(attackers), defenders: structuredClone(defenders) };
   const steps: CombatStep[] = [];
@@ -1138,6 +1169,12 @@ function advanceTurn(state: GameState) {
   const cur = state.active;
   const opp = other(cur);
   const canAct = (s: Side) => !state.passed[s] && state.actionsLeft[s] > 0;
+  if (state.seized === cur && canAct(cur)) {
+    // Seized the moment: this side acts again before the enemy can answer.
+    state.seized = null;
+    return;
+  }
+  state.seized = null;
   if (canAct(opp)) state.active = opp;
   else if (canAct(cur)) state.active = cur;
   else dusk(state);

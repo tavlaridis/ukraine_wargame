@@ -226,6 +226,8 @@ export interface GameState {
   weather: Weather;
   /** -3 (Ukraine) … +3 (Russia). */
   initiative: number;
+  /** A side that spent initiative to act twice in a row: it keeps the turn after its next action. */
+  seized?: Side | null;
   actionsLeft: Record<Side, number>;
   /** Each side's actions at dawn, for the time-of-day bar. Missing in older saves. */
   actionsAtDawn?: Record<Side, number>;
@@ -272,7 +274,8 @@ export interface GameState {
 
 export type Action =
   | { type: 'move'; unitIds: string[]; to: string }
-  | { type: 'attack'; unitIds: string[]; target: string }
+  /** `push`: spend a step of initiative for +1 column (see INITIATIVE_PUSH_COLUMNS). */
+  | { type: 'attack'; unitIds: string[]; target: string; push?: boolean }
   | { type: 'airdrop'; unitId: string; to: string }
   | { type: 'demolish'; unitId: string; to: string }
   | { type: 'repair'; unitId: string; to: string }
@@ -283,4 +286,6 @@ export type Action =
   | { type: 'finishStack' }
   /** Answer an event's decision: the index of the option chosen. */
   | { type: 'decide'; option: number }
+  /** Spend a step of initiative to keep the turn after the next action. */
+  | { type: 'seize' }
   | { type: 'pass' };

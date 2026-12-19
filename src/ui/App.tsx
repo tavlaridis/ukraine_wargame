@@ -7,6 +7,7 @@ import {
   canDigIn,
   demolishTargets,
   fmtInit,
+  initiativeHeld,
   logFor,
   newGame,
   objectiveStatus,
@@ -24,7 +25,7 @@ import {
   visibleNodes,
 } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { CRT, DATES, DIG_IN_DAYS, DUG_IN_MOVE_PENALTY, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { CRT, DATES, DIG_IN_DAYS, DUG_IN_MOVE_PENALTY, INITIATIVE_PUSH_COLUMNS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
 import type { Action, CombatReport, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
@@ -121,6 +122,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [selected, setSelected] = useState<string[]>(() => state.pending?.unitIds ?? []);
   const [dropMode, setDropMode] = useState(false);
   const [retreatMode, setRetreatMode] = useState(false);
+  /** Spend a step of initiative on the next attack (+1 column). */
+  const [pushArmed, setPushArmed] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   /** Arrival point under the mouse in the reinforcement ticker, marked on the map. */
   const [arrivalHover, setArrivalHover] = useState<string | null>(null);
@@ -259,7 +262,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
   // Orange targets on the map: air assault or retreat destinations.
   const dropSet = retreatMode ? retreatSet : airdropSet;
 
-  const preview = hover && attackSet.has(hover) ? previewCombat(state, activeSelection, hover) : null;
+  const canSpend = !cpuTurn && !state.winner && !state.decision && initiativeHeld(state, state.active) > 0;
+  const pushOn = pushArmed && canSpend;
+  const preview = hover && attackSet.has(hover) ? previewCombat(state, activeSelection, hover, pushOn) : null;
 
   function act(action: Action) {
     try {
@@ -272,6 +277,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setError(null);
       setDropMode(false);
       setRetreatMode(false);
+      if (action.type === 'attack' || next.day !== before.day) setPushArmed(false);
       if (next.pending) {
         setSelected(next.pending.unitIds);
         setSelectedNode(next.pending.node);
@@ -370,7 +376,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       }
       return;
     }
-    if (attackSet.has(id)) return act({ type: 'attack', unitIds: activeSelection, target: id });
+    if (attackSet.has(id)) return act({ type: 'attack', unitIds: activeSelection, target: id, ...(pushOn ? { push: true } : {}) });
     if (state.pending) return;
     if (retreatSet.has(id)) return act({ type: 'retreat', unitIds: selected, to: id });
     if (dropSet.has(id)) return act({ type: 'airdrop', unitId: selected[0], to: id });
@@ -830,6 +836,25 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </div>
         )}
           <InitiativeTrack value={state.initiative} />
+          {canSpend && (
+            <div className="init-spend" title="Each step you spend moves the track one step toward the enemy: one action fewer for you tomorrow, and they may move first.">
+              <label>
+                <input type="checkbox" checked={pushArmed} onChange={(e) => setPushArmed(e.target.checked)} /> Push the next attack (+
+                {INITIATIVE_PUSH_COLUMNS} column, 1 step)
+              </label>
+              {state.seized === state.active ? (
+                <div className="seized">Moment seized: you act again after this action.</div>
+              ) : (
+                <button
+                  onClick={() => act({ type: 'seize' })}
+                  disabled={!!state.pending || !!state.activation || state.actionsLeft[state.active] < 2}
+                  title="Spend 1 step of initiative: take your next two actions in a row, before the enemy can answer."
+                >
+                  Seize the moment (act twice, 1 step)
+                </button>
+              )}
+            </div>
+          )}
           <div className="actions-row">
             {(['RU', 'UA'] as Side[]).map((s) => (
               <div key={s} className={`actions ${state.active === s ? 'active' : ''}`} style={{ borderColor: SIDE_COLOURS[s].fill }}>

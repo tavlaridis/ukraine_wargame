@@ -34,6 +34,9 @@ button.on { background: #ef6c00; color: #fff; }
 .init-track { display: flex; gap: 2px; }
 .init-track .cell { flex: 1; text-align: center; border: 1px solid #aaa; border-radius: 3px; font-size: 12px; padding: 2px 0; background: #fff; }
 .init-track .cell.on { color: #fff; font-weight: 700; }
+.init-spend { margin-top: 4px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+.init-spend label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.init-spend .seized { font-weight: 600; color: #8a5a00; }
 .init-ends { display: flex; justify-content: space-between; font-size: 11px; color: #666; }
 .actions-row { display: flex; gap: 6px; margin-top: 8px; }
 .turn-box .init-label { margin-top: 8px; }

@@ -43,6 +43,8 @@ function label(action: Action): string {
       return "decision not to attack";
     case 'finishStack':
       return 'stack order';
+    case 'seize':
+      return 'seized moment';
     case 'pass':
       return 'pass';
     default:
