@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   airdropTargets,
   applyAction,
@@ -506,10 +506,56 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const groupMp = selected.length ? Math.min(...selected.map((id) => state.units.find((u) => u.id === id)?.mp ?? 0)) : 0;
 
   const stack = !state.pending && yourTurn ? state.activation : null;
+  const combatBox = state.lastCombat && !battle ? (
+      <section className="float-box combat fresh" key={`combat-${state.history.length}`}>
+        {state.lastCombat.kind === 'retreat' ? (
+          <>
+            <h3>Retreat from {GRAPH.node(state.lastCombat.target).name}</h3>
+            <div>
+              Free hits rolled{' '}
+              {(state.lastCombat.pursuitRolls ?? [state.lastCombat.roll]).map((r, i) => (
+                <span key={i} className="die roll">{r}</span>
+              ))}{' '}
+              ({state.lastCombat.column} hits): {state.lastCombat.attackerLosses ? `−${state.lastCombat.attackerLosses} step${state.lastCombat.attackerLosses > 1 ? 's' : ''}` : 'no losses'}.
+            </div>
+          </>
+        ) : (
+          <>
+            <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
+            <div>
+              {state.lastCombat.attack} vs {state.lastCombat.defence}, column {state.lastCombat.column}, rolled{' '}
+              <span className="die roll">{state.lastCombat.roll}</span>
+            </div>
+            <div>
+              Attacker loses {state.lastCombat.attackerLosses}, defender loses {state.lastCombat.defenderLosses}
+              {state.lastCombat.captured ? '. Position taken.' : state.lastCombat.retreated ? '. Defender retreats.' : '. The line holds.'}
+            </div>
+          </>
+        )}
+        {(
+          <button className="linkish" onClick={() => setBattle({ report: state.lastCombat!, key: -state.history.length, day: state.day })}>
+            Show the battle again
+          </button>
+        )}
+      </section>
+  ) : null;
   const unitPanel = (
-    <aside className="panel unit-panel">
+    <div className="float-col float-right unit-panel">
+      <nav className="float-box menu-box" aria-label="Game menu">
+        <button onClick={() => setShowRules(true)}>Rules & units</button>
+        <button onClick={() => setSetup('new')}>New game</button>
+        <button onClick={startTutorial}>Tutorial</button>
+        <button onClick={saveToFile} title="Save this game to a file">Save</button>
+        <button onClick={loadFromFile} title="Load a game from a file">Load</button>
+        <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
+          Editor
+        </button>
+        <button className="sound-toggle" onClick={toggleMute} title={muted ? 'Sound is off' : 'Sound is on'} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
+          {muted ? '🔇' : '🔊'}
+        </button>
+      </nav>
       {stack && (
-        <section className="selection split-stack">
+        <section className="float-box selection split-stack">
           <h4>Splitting the stack at {GRAPH.node(stack.node).name}</h4>
           <p className="hint">
             {stack.unitIds.length === 1 ? 'One unit is still there. It' : `${stack.unitIds.length} units are still there. They`} can move or
@@ -531,7 +577,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
         </section>
       )}
       {state.pending ? (
-        <section className="selection">
+        <section className="float-box selection">
           <h3>{GRAPH.node(state.pending.node).name}</h3>
           <ul className="unit-list">
             {state.pending.unitIds.map((id) => {
@@ -544,7 +590,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <button onClick={() => act({ type: 'endActivation' })}>Don't attack</button>
         </section>
       ) : selectedNode ? (
-        <section className="selection">
+        <section className="float-box selection">
           <h3>
             {GRAPH.node(selectedNode).name}{' '}
             <span className="owner" style={{ color: SIDE_COLOURS[state.control[selectedNode]].fill }}>
@@ -677,34 +723,24 @@ function Game({ openEditor }: { openEditor: () => void }) {
             </div>
           )}
         </section>
-      ) : (
-        <section className="selection">
-          <h3>Units</h3>
-          <p className="hint">Click a location to see its units and give them orders.</p>
-        </section>
+      ) : null}
+      {error && <p className="float-box error">{error}</p>}
+      {combatBox}
+      {notice && (
+        <p className="float-box notice" onClick={() => setNotice(null)}>
+          {notice}
+        </p>
       )}
-      {error && <p className="error">{error}</p>}
-      <WarDiary state={state} viewer={viewer} />
-      <footer className="footer">
-        <button onClick={() => setShowRules(true)}>Rules & units</button>
-        <button onClick={saveToFile}>Save to file</button>
-        <button onClick={loadFromFile}>Load file</button>
-        <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
-          Map editor
-        </button>
-        <button onClick={startTutorial}>Tutorial</button>
-        <button onClick={() => setSetup('new')}>New game</button>
-        <button className="sound-toggle" onClick={toggleMute} title={muted ? 'Sound is off' : 'Sound is on'} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
-          {muted ? '🔇' : '🔊'}
-        </button>
-      </footer>
-    </aside>
+      <FloatBox id="diary" className="log diary-box" collapsed={<h3 className="float-head">War diary</h3>}>
+        <WarDiary state={state} viewer={viewer} />
+      </FloatBox>
+    </div>
   );
 
   if (replaying) return <Replay final={state} onExit={() => setReplaying(false)} />;
 
   return (
-    <div className="layout">
+    <div className="layout floating">
       <div className="map-area">
         {tutorial && <Tutorial state={state} selected={activeSelection} onExit={() => setTutorial(false)} />}
         {dayBanner && dayBanner === state.day && (
@@ -733,7 +769,6 @@ function Game({ openEditor }: { openEditor: () => void }) {
         />
         <WeatherSky weather={state.weather} />
         <TimeWheel state={state} />
-        <WeatherBadge state={state} />
         {!state.winner && <ReinforcementTicker day={state.day} onHoverNode={setArrivalHover} />}
         {preview && hover && (
           <div className="odds-tip">
@@ -756,13 +791,34 @@ function Game({ openEditor }: { openEditor: () => void }) {
         )}
       </div>
 
-      <aside className="panel game-panel">
-        <header className="day-box">
-          <div className="day">
-            Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
-          </div>
+      <div className="date-corner day" title="Day of the war">
+        Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
+      </div>
+
+      <div className="float-col float-left game-panel">
+        <FloatBox id="weather" className="weather-box" collapsed={<WeatherBadge state={state} />}>
           <WeatherCard state={state} />
           <ActiveEffects state={state} />
+        </FloatBox>
+
+        <section className="float-box day-box turn-box">
+        {state.winner ? (
+          <div className="winner" style={{ background: SIDE_COLOURS[state.winner].fill, color: SIDE_COLOURS[state.winner].text }}>
+            <h2>{sideName(state.winner)} wins</h2>
+            <p>{state.winReason}</p>
+            <div className="buttons center">
+              <button onClick={() => setShowReport(true)}>Show the report</button>
+              <button onClick={() => setReplaying(true)} disabled={!!state.noReplay} title={state.noReplay ? 'Saved before replays were recorded' : ''}>
+                Watch the replay
+              </button>
+              <button onClick={() => setSetup('new')}>New game</button>
+            </div>
+          </div>
+        ) : (
+          <div className="turn-banner" style={{ background: activeColour.fill, color: activeColour.text }}>
+            {cpuTurn ? <span className="thinking">{sideName(state.active)} (computer) is thinking</span> : `${sideName(state.active)}'s action`}
+          </div>
+        )}
           <InitiativeTrack value={state.initiative} />
           <div className="actions-row">
             {(['RU', 'UA'] as Side[]).map((s) => (
@@ -792,34 +848,6 @@ function Game({ openEditor }: { openEditor: () => void }) {
             </div>
           )}
           {state.day >= WESTERN_AID_DAY && <div className="aid">Western anti-tank aid in effect</div>}
-        </header>
-
-        {state.winner ? (
-          <div className="winner" style={{ background: SIDE_COLOURS[state.winner].fill, color: SIDE_COLOURS[state.winner].text }}>
-            <h2>{sideName(state.winner)} wins</h2>
-            <p>{state.winReason}</p>
-            <div className="buttons center">
-              <button onClick={() => setShowReport(true)}>Show the report</button>
-              <button onClick={() => setReplaying(true)} disabled={!!state.noReplay} title={state.noReplay ? 'Saved before replays were recorded' : ''}>
-                Watch the replay
-              </button>
-              <button onClick={() => setSetup('new')}>New game</button>
-            </div>
-          </div>
-        ) : (
-          <div className="turn-banner" style={{ background: activeColour.fill, color: activeColour.text }}>
-            {cpuTurn ? <span className="thinking">{sideName(state.active)} (computer) is thinking</span> : `${sideName(state.active)}'s action`}
-          </div>
-        )}
-
-        <section className="objectives">
-          <h3>Russian objectives</h3>
-          <Objective label="Donetsk & Luhansk" held={obj.donbas.held} total={obj.donbas.total} required />
-          <div className="or">and either</div>
-          <Objective label="Kyiv" held={obj.kyiv.held} total={obj.kyiv.total} />
-          <Objective label="Every port (cut the coast)" held={obj.ports.held} total={obj.ports.total} />
-        </section>
-
         {!state.winner && (
           <div className="buttons turn-buttons">
             <button onClick={() => act({ type: 'pass' })} disabled={!!state.pending || cpuTurn}>
@@ -834,48 +862,15 @@ function Game({ openEditor }: { openEditor: () => void }) {
             </button>
           </div>
         )}
+        </section>
 
-        {state.lastCombat && !battle && (
-          <section className="combat fresh" key={`combat-${state.history.length}`}>
-            {state.lastCombat.kind === 'retreat' ? (
-              <>
-                <h3>Retreat from {GRAPH.node(state.lastCombat.target).name}</h3>
-                <div>
-                  Free hits rolled{' '}
-                  {(state.lastCombat.pursuitRolls ?? [state.lastCombat.roll]).map((r, i) => (
-                    <span key={i} className="die roll">{r}</span>
-                  ))}{' '}
-                  ({state.lastCombat.column} hits): {state.lastCombat.attackerLosses ? `−${state.lastCombat.attackerLosses} step${state.lastCombat.attackerLosses > 1 ? 's' : ''}` : 'no losses'}.
-                </div>
-              </>
-            ) : (
-              <>
-                <h3>Combat at {GRAPH.node(state.lastCombat.target).name}</h3>
-                <div>
-                  {state.lastCombat.attack} vs {state.lastCombat.defence}, column {state.lastCombat.column}, rolled{' '}
-                  <span className="die roll">{state.lastCombat.roll}</span>
-                </div>
-                <div>
-                  Attacker loses {state.lastCombat.attackerLosses}, defender loses {state.lastCombat.defenderLosses}
-                  {state.lastCombat.captured ? '. Position taken.' : state.lastCombat.retreated ? '. Defender retreats.' : '. The line holds.'}
-                </div>
-              </>
-            )}
-            {(
-              <button className="linkish" onClick={() => setBattle({ report: state.lastCombat!, key: -state.history.length, day: state.day })}>
-                Show the battle again
-              </button>
-            )}
-          </section>
-        )}
-
-        {notice && (
-          <p className="notice" onClick={() => setNotice(null)}>
-            {notice}
-          </p>
-        )}
-
-      </aside>
+        <FloatBox id="objectives" title="Russian objectives" className="objectives">
+          <Objective label="Donetsk & Luhansk" held={obj.donbas.held} total={obj.donbas.total} required />
+          <div className="or">and either</div>
+          <Objective label="Kyiv" held={obj.kyiv.held} total={obj.kyiv.total} />
+          <Objective label="Every port (cut the coast)" held={obj.ports.held} total={obj.ports.total} />
+        </FloatBox>
+      </div>
 
       {unitPanel}
 
@@ -951,6 +946,55 @@ function Game({ openEditor }: { openEditor: () => void }) {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * A box floating over the map. The small round button on its corner folds it
+ * away (to its title, or to `collapsed` when given); the choice is remembered.
+ */
+function FloatBox({
+  id,
+  title,
+  className = '',
+  collapsed,
+  children,
+}: {
+  id: string;
+  title?: string;
+  className?: string;
+  collapsed?: ReactNode;
+  children: ReactNode;
+}) {
+  const key = `ukraine-wargame:float:${id}`;
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(key) !== 'closed';
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () =>
+    setOpen((o) => {
+      try {
+        localStorage.setItem(key, o ? 'closed' : 'open');
+      } catch {
+        // ignore
+      }
+      return !o;
+    });
+  return (
+    <section className={`float-box ${className} ${open ? '' : 'folded'}`}>
+      <button className="float-toggle" onClick={toggle} title={open ? 'Fold away' : 'Open'} aria-label={open ? `Fold ${title ?? id}` : `Open ${title ?? id}`}>
+        {open ? '−' : '+'}
+      </button>
+      {title && (
+        <h3 className="float-head" onClick={open ? undefined : toggle}>
+          {title}
+        </h3>
+      )}
+      {open ? children : collapsed && <div className="float-folded" onClick={toggle}>{collapsed}</div>}
+    </section>
   );
 }
 
@@ -1071,7 +1115,7 @@ function WarDiary({ state, viewer }: { state: GameState; viewer: Side | null }) 
       return n;
     });
   return (
-    <section className="log">
+    <div className="diary">
       <h3>
         War diary{' '}
         <span className="log-filter">
@@ -1083,6 +1127,7 @@ function WarDiary({ state, viewer }: { state: GameState; viewer: Side | null }) 
           </button>
         </span>
       </h3>
+      <div className="diary-days">
       {days.map((d) => (
         <div key={d} className="diary-day">
           <div className="diary-head" onClick={() => toggle(d)}>
@@ -1103,7 +1148,8 @@ function WarDiary({ state, viewer }: { state: GameState; viewer: Side | null }) 
           )}
         </div>
       ))}
-    </section>
+      </div>
+    </div>
   );
 }
 

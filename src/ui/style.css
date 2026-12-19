@@ -8,6 +8,14 @@ button.on { background: #ef6c00; color: #fff; }
 
 .layout { display: flex; height: 100vh; }
 .map-area { flex: 1; position: relative; min-width: 0; }
+.layout.floating { display: block; position: relative; overflow: hidden; }
+.layout.floating > .map-area { position: absolute; inset: 0; }
+/* Side panels (map editor, replay) */
+.panel { width: 380px; flex-shrink: 0; background: #efe8d6; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.panel h3 { margin: 0 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: #5b4a2c; }
+.panel .log { flex: 1; min-height: 120px; background: #fffaf0; border-radius: 6px; padding: 10px; }
+.panel .log ol { max-height: 260px; overflow-y: auto; }
+.panel .selection, .panel .day-box, .panel .objectives { background: #fffaf0; border-radius: 6px; padding: 10px; }
 .board { width: 100%; height: 100%; display: block; }
 .map-title { font: 700 22px Georgia, serif; fill: #5b4a2c; letter-spacing: 2px; }
 .node-label { font: 600 11px system-ui, sans-serif; fill: #3a2f1c; paint-order: stroke; stroke: #f2ead8; stroke-width: 3px; pointer-events: none; }
@@ -17,9 +25,7 @@ button.on { background: #ef6c00; color: #fff; }
 .odds-tip { position: absolute; left: 12px; bottom: 64px; z-index: 4; background: #fffdf6; border: 2px solid #e53935; border-radius: 6px; padding: 8px 12px; font-size: 14px; max-width: 320px; }
 .odds-tip .mod { color: #555; font-size: 12px; }
 
-.panel { width: 380px; flex-shrink: 0; background: #efe8d6; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
-.panel h3 { margin: 0 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: #5b4a2c; }
-.day-box { background: #fffaf0; border-radius: 6px; padding: 10px; }
+.float-box h3 { margin: 0 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: #5b4a2c; }
 .day { font: 700 20px Georgia, serif; }
 .date { font-size: 14px; color: #666; font-weight: 400; }
 .weather { margin: 4px 0 8px; font-weight: 600; }
@@ -30,6 +36,7 @@ button.on { background: #ef6c00; color: #fff; }
 .init-track .cell.on { color: #fff; font-weight: 700; }
 .init-ends { display: flex; justify-content: space-between; font-size: 11px; color: #666; }
 .actions-row { display: flex; gap: 6px; margin-top: 8px; }
+.turn-box .init-label { margin-top: 8px; }
 .actions { flex: 1; border: 2px solid; border-radius: 6px; padding: 4px 8px; display: flex; flex-direction: column; background: #fff; opacity: 0.6; }
 .actions.active { opacity: 1; box-shadow: 0 0 0 2px #0002; }
 .aid { margin-top: 6px; font-size: 12px; color: #2f5d9e; font-weight: 600; }
@@ -38,12 +45,10 @@ button.on { background: #ef6c00; color: #fff; }
 .winner { padding: 12px; border-radius: 6px; text-align: center; }
 .winner h2 { margin: 0 0 6px; }
 
-.objectives { background: #fffaf0; border-radius: 6px; padding: 10px; }
 .objective { display: flex; justify-content: space-between; }
 .objective.done { color: #9e3b2f; font-weight: 700; }
 .or { font-size: 12px; color: #777; font-style: italic; }
 
-.selection { background: #fffaf0; border-radius: 6px; padding: 10px; }
 .owner { font-weight: 400; text-transform: none; }
 .unit-list { list-style: none; margin: 0 0 8px; padding: 0; }
 .unit-row { display: flex; gap: 8px; align-items: center; padding: 5px; border-radius: 4px; cursor: pointer; }
@@ -59,11 +64,10 @@ button.on { background: #ef6c00; color: #fff; }
 .error { color: #c62828; font-weight: 600; }
 .buttons { display: flex; gap: 8px; }
 
-.combat { background: #fff3e0; border: 1px solid #e0b070; border-radius: 6px; padding: 10px; }
+.float-box.combat { background: #fff3e0f2; border-color: #e0b070; }
 .die { display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #fff; border: 1px solid #333; border-radius: 4px; font-weight: 700; }
 
-.log { flex: 1; min-height: 120px; background: #fffaf0; border-radius: 6px; padding: 10px; }
-.log ol { list-style: none; margin: 0; padding: 0; font-size: 12px; max-height: 260px; overflow-y: auto; }
+.log ol { list-style: none; margin: 0; padding: 0; font-size: 12px; }
 .log li { padding: 2px 0; border-bottom: 1px solid #eee3c9; }
 .log li.day-line { font-weight: 700; color: #5b4a2c; }
 .footer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -87,7 +91,7 @@ button.on { background: #ef6c00; color: #fff; }
 .sea-label { font: italic 600 24px Georgia, serif; fill: #4f7f9c; letter-spacing: 3px; pointer-events: none; }
 .river-label { font: italic 12px Georgia, serif; fill: #3f7397; pointer-events: none; }
 
-.notice { background: #fff3c4; border: 1px solid #e0c060; border-radius: 6px; padding: 6px 10px; margin: 0; cursor: pointer; }
+.float-box.notice { background: #fff3c4f2; border-color: #e0c060; padding: 6px 10px; margin: 0; cursor: pointer; }
 .buttons.wrap { flex-wrap: wrap; }
 .danger { color: #b71c1c; border-color: #b71c1c; }
 .field { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #555; margin-bottom: 6px; }
@@ -230,9 +234,7 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .hp.low { color: #c62828; }
 .hp-label, .hp-num { line-height: 1; color: #5b4a2c; }
 
-/* Two side panels: game state on the left, the selected location's units and orders on the right */
-.game-panel { order: -1; width: 300px; }
-.unit-panel { width: 340px; }
+/* The selected location's units and orders (right column) */
 .unit-panel .selection h3 { position: relative; padding-right: 28px; }
 .unit-panel .tip-close { position: absolute; top: -4px; right: 0; width: 26px; height: 26px; padding: 0; font-size: 18px; line-height: 1; border: none; background: none; color: #5b4a2c; }
 .unit-panel .tip-close:hover:not(:disabled) { background: #f1e8d2; }
@@ -318,7 +320,7 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 /* Weather: panel card, map badge and map tint */
 .weather-icon { flex-shrink: 0; vertical-align: middle; }
 .weather { display: flex; align-items: center; gap: 6px; }
-.weather-card { border-radius: 6px; padding: 8px 10px; margin: 6px 0 10px; border: 2px solid; }
+.weather-card { border-radius: 6px; padding: 8px 10px; margin: 0; border: 2px solid; }
 .weather-card.wx-clear { background: #fff6d6; border-color: #f0b400; }
 .weather-card.wx-overcast { background: #eceef0; border-color: #8d949b; }
 .weather-card.wx-rain { background: #e3edf7; border-color: #2f7fd0; }
@@ -379,7 +381,7 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .event-option:disabled { opacity: 0.6; cursor: default; }
 .event-card .buttons { justify-content: flex-end; }
 .event-card button.primary { background: #5b4a2c; color: #fff; border-color: #5b4a2c; }
-.active-effects { background: #f3ead6; border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 12px; }
+.active-effects { background: #fffaf0f2; border-radius: 6px; padding: 6px 10px; margin: 6px 0 0; font-size: 12px; box-shadow: 0 3px 12px #0004; }
 .active-effects h3 { margin: 0 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #5b4a2c; }
 .active-effects ul { margin: 0; padding-left: 16px; }
 @media (prefers-reduced-motion: reduce) { .event-overlay, .event-card { animation: none !important; } }
@@ -413,3 +415,40 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .rhonours { list-style: none; margin: 2px 0 10px; padding: 0; }
 .rhonour { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
 @media (max-width: 640px) { .rscores, .rcharts, .rcols { grid-template-columns: 1fr; } }
+
+/* Floating boxes over a full-screen map. The day and date sit in the top-left
+   corner; everything else floats in two columns (game state on the left, the
+   selected location, menu and war diary on the right) clear of the
+   reinforcement ticker along the bottom. Gaps between boxes stay clickable. */
+:root { --float-left-w: 290px; --float-right-w: 330px; }
+.date-corner { position: absolute; top: 0; left: 0; z-index: 6; padding: 8px 16px 9px 14px; background: #2b2a26ee; color: #f4efe3; border-bottom-right-radius: 10px; box-shadow: 0 3px 12px #0005; white-space: nowrap; }
+.date-corner.day { font: 700 20px Georgia, serif; }
+.date-corner .date { color: #d9cdb0; margin-left: 4px; }
+.float-col { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: 10px; pointer-events: none; overflow-y: auto; scrollbar-width: thin; padding: 8px 8px 8px; font-size: 14px; }
+.float-col > * { pointer-events: auto; flex-shrink: 0; }
+.float-left { top: 48px; left: 2px; bottom: 58px; width: calc(var(--float-left-w) + 16px); }
+.float-right { top: 2px; right: 2px; bottom: 58px; width: calc(var(--float-right-w) + 16px); }
+.float-box { position: relative; background: #fffaf0f2; border: 1px solid #5b4a2c55; border-radius: 8px; padding: 10px; box-shadow: 0 4px 16px #0005; animation: float-in 0.18s ease-out; }
+@keyframes float-in { from { opacity: 0; transform: translateY(-4px); } }
+.float-toggle { position: absolute; top: -7px; right: -7px; z-index: 1; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid #5b4a2c88; background: #fffaf0; color: #5b4a2c; font: 700 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0004; opacity: 0.55; transition: opacity 0.15s; }
+.float-box:hover > .float-toggle, .float-toggle:focus-visible, .float-box.folded > .float-toggle { opacity: 1; }
+.float-box.folded { padding: 6px 10px; }
+.float-box.folded .float-head, .float-folded { cursor: pointer; }
+.float-box.folded h3 { margin: 0; }
+.weather-box { background: none; border: none; padding: 0; box-shadow: none; }
+.weather-box .weather-card { box-shadow: 0 4px 16px #0005; }
+.weather-box.folded { padding: 0; }
+.weather-box .weather-badge { position: static; }
+.menu-box { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; }
+.menu-box button { padding: 4px 9px; font-size: 13px; }
+.float-box.selection { max-height: 60vh; overflow-y: auto; }
+.diary-box { margin-top: auto; min-height: 0; flex-shrink: 1; max-height: 42vh; display: flex; flex-direction: column; }
+.diary-box:not(.folded) { min-height: 140px; }
+.diary-box .diary { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.diary-days { overflow-y: auto; min-height: 0; flex: 1; }
+.float-box.error { margin: 0; border-color: #c62828; }
+@media (prefers-reduced-motion: reduce) { .float-box { animation: none; } }
+@media (max-width: 1100px) { :root { --float-left-w: 250px; --float-right-w: 290px; } }
+.floating .odds-tip { left: calc(var(--float-left-w) + 22px); }
+.floating .zoom { right: calc(var(--float-right-w) + 22px); }
+.floating .tutorial { top: 56px; left: calc(var(--float-left-w) + 22px); }

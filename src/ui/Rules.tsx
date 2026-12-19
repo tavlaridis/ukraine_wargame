@@ -222,7 +222,7 @@ function HowToPlay() {
         </li>
         <li>
           Some events are decisions: the side named picks one of two options before anyone acts that day. Decisions cannot be
-          undone. Lasting effects are listed under the weather in the left panel.
+          undone. Lasting effects are listed under the weather card, top left.
         </li>
       </ul>
       <EventList />

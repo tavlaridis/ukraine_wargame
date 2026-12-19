@@ -49,7 +49,7 @@ const STEPS: Step[] = [
           Russia must hold <b>every Donetsk and Luhansk objective</b> (◆ on the map) <b>and either</b> capture <b>Kyiv</b> (★) or take{' '}
           <b>every port</b> (⚓) to cut Ukraine off from the sea.
         </p>
-        <p>This panel keeps count. Russia wins the moment both are true.</p>
+        <p>The objectives box on the left keeps count. Russia wins the moment both are true.</p>
       </>
     ),
   },
@@ -87,10 +87,10 @@ const STEPS: Step[] = [
   },
   {
     title: 'Select a stack',
-    focus: '.unit-panel',
+    focus: '.unit-panel .selection',
     body: (
       <p>
-        Click a location with red Russian counters, for example Belgorod, on the border north of Kharkiv. The panel on the right lists
+        Click a location with red Russian counters, for example Belgorod, on the border north of Kharkiv. A box on the right lists
         every unit there with its strength, and the orders you can give them. Hovering a location shows a short summary. Click the
         location again, or open map, to close it.
       </p>
@@ -99,7 +99,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Move',
-    focus: '.unit-panel',
+    focus: '.unit-panel .selection',
     body: (
       <>
         <p>
@@ -107,7 +107,7 @@ const STEPS: Step[] = [
           each stretch of road costs. Click it to move. That uses one of your actions.
         </p>
         <p>
-          Untick units in the right panel to send only some of them. The ones left behind can still head somewhere else in that same
+          Untick units in that box to send only some of them. The ones left behind can still head somewhere else in that same
           action; press “Done, the rest stay” when the stack has finished.
         </p>
       </>
@@ -132,7 +132,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Dig in and retreat',
-    focus: '.unit-panel',
+    focus: '.unit-panel .selection',
     body: (
       <>
         <p>
@@ -148,7 +148,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'The day',
-    focus: '.day-box',
+    focus: '.date-corner, .day-box, .weather-box',
     body: (
       <>
         <p>
@@ -196,11 +196,11 @@ const STEPS: Step[] = [
   },
   {
     title: 'Mistakes and history',
-    focus: '.game-panel .turn-buttons, .unit-panel .log',
+    focus: '.turn-buttons, .diary-box, .menu-box',
     body: (
       <p>
         Undo (Ctrl+Z) takes back moves until the other side acts. Attacks and dice rolls are final. The war diary records every action, and
-        when the game ends you can watch a replay. “Rules & units”, at the bottom right, has the full rules and the order of battle.
+        when the game ends you can watch a replay. “Rules & units”, in the menu at the top right, has the full rules and the order of battle.
       </p>
     ),
   },

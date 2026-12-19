@@ -5,7 +5,7 @@ in the style of *Battle of the Bulge*: simple chunky units with real formation
 names and insignia, a point-to-point road map, and an attacker racing the clock.
 Play against the computer (as either side) or with two players on one screen.
 
-![Day 1: the 47th Guards Tank Division, 6th Combined Arms Army and 11th Army Corps selected at Belgorod (units and orders in the right panel, move costs on the green targets), with the odds of an attack on Kharkiv shown](docs/screenshot.png)
+![Day 1: the 47th Guards Tank Division, 6th Combined Arms Army and 11th Army Corps selected at Belgorod (units and orders in the box on the right, move costs on the green targets), with the odds of an attack on Kharkiv shown](docs/screenshot.png)
 
 ## How to win
 
@@ -42,10 +42,13 @@ npm run dev      # open the printed localhost URL
   side gets. Sides alternate actions; the side with the initiative goes first.
   The wheel at the top of the map shows the hour as the day runs from dawn to
   dusk.
-- The **left panel** shows the day, the weather card (today's effects and
-  tomorrow's odds), initiative, actions, Logistics and objectives, with **Pass**
-  and **Undo** below.
-- Click a location to open it in the **right panel**: every unit there with its
+- The map fills the screen. The day and date sit in the **top-left corner**;
+  everything else floats over the map in boxes. On the left: the weather card
+  (today's effects and tomorrow's odds), the turn box (initiative, actions,
+  Logistics, **Pass** and **Undo**) and the objectives. On the right: the menu,
+  the selected location and the war diary. The small round button on a box's
+  corner folds it away; the game remembers which boxes you folded.
+- Click a location to open it in a **box on the right**: every unit there with its
   strength and supply, and the orders for them. Untick any unit you want to
   leave behind. Click the location again, or empty map, to close it. Hovering a
   location shows a short summary.
@@ -90,9 +93,9 @@ npm run dev      # open the printed localhost URL
 - **Fog of war:** enemy-held country out of sight is darkened and enemy stacks
   show as **?** until your units are close. Your own territory is never fogged.
 - **Computer opponent** for either side, with three difficulty levels.
-- **Two side panels:** game state on the left; the selected location's units,
-  orders, the war diary and the menu on the right, with a short hover summary
-  on the map.
+- **Floating boxes** over a full-screen map: game state on the left; the
+  menu, selected location's units and orders, and the war diary on the right,
+  with a short hover summary on the map. Any box can be folded away.
 - **Undo** for your own moves until the enemy acts (never for attacks).
 - **War diary and replay** of the whole game.
 - **Sound and animations** (synthesised in the browser; animations respect
@@ -126,5 +129,5 @@ BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
   - `units.ts` – order of battle, insignia, reinforcement schedule and Territorial Defence list.
   - `geography.json` – background coastlines, rivers, reservoirs and oblast borders,
     simplified from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
-- `src/ui/` – React + SVG board (`MapView` handles zoom/pan), side panels, battle screen, weather, time wheel,
+- `src/ui/` – React + SVG board (`MapView` handles zoom/pan), floating boxes (`FloatBox` in App.tsx), battle screen, weather, time wheel,
   reinforcement ticker, tutorial, rules page and map editor.
