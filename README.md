@@ -40,7 +40,7 @@ npm run dev      # open the printed localhost URL
   computer's difficulty (easy, normal, hard).
 - Each day starts with weather and initiative, which set how many actions each
   side gets. Sides alternate actions; the side with the initiative goes first.
-  The wheel at the top of the map shows the hour as the day runs from dawn to
+  The bar beside the date shows the hour as the day runs from dawn to
   dusk.
 - The map fills the screen. The day and date sit in the **top-left corner**;
   everything else floats over the map in boxes. On the left: the weather card
@@ -83,7 +83,7 @@ npm run dev      # open the printed localhost URL
   airfields, bridge demolition and pontoon repair, dug-in defenders, and free
   hits on units pulling out of contact.
 - **Weather you can see:** a weather card with today's effects and tomorrow's
-  odds, a badge and tint on the map, and a time-of-day wheel.
+  odds, a badge and tint on the map, and a time-of-day bar.
 - **Events:** historical moments (Snake Island, the Irpin dam, the 64 km
   convoy, Javelins arriving) and random fortunes of war (Bayraktar strikes,
   fuel shortages, partisans, jamming) pop up at dawn and sway the battle. Two
@@ -129,5 +129,5 @@ BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
   - `units.ts` – order of battle, insignia, reinforcement schedule and Territorial Defence list.
   - `geography.json` – background coastlines, rivers, reservoirs and oblast borders,
     simplified from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
-- `src/ui/` – React + SVG board (`MapView` handles zoom/pan), floating boxes (`FloatBox` in App.tsx), battle screen, weather, time wheel,
+- `src/ui/` – React + SVG board (`MapView` handles zoom/pan), floating boxes (`FloatBox` in App.tsx), battle screen, weather, time-of-day bar,
   reinforcement ticker, tutorial, rules page and map editor.
