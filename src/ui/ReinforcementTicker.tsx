@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { GRAPH } from '../engine/graph';
 import { DATES, LAST_DAY } from '../engine/rules';
-import { makeUnit, REINFORCEMENTS, type Reinforcement } from '../data/units';
+import { makeUnit, REINFORCEMENTS, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, type Reinforcement } from '../data/units';
+import { nextTerritorialIndex } from '../engine/game';
+import type { GameState } from '../engine/types';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
 
 /** Scheduled formations arriving at the next dawn. */
@@ -17,63 +19,63 @@ function nextArrivalDay(day: number): number | null {
 }
 
 /**
- * Tomorrow's reinforcement schedule, as a ticker along the bottom of the map.
- * It sits still when everything fits and scrolls (pausing under the mouse) when it doesn't.
+ * Tomorrow's full reinforcement schedule, in a panel along the bottom of the map.
+ * Every arrival is listed at once (the panel wraps onto more rows rather than scrolling),
+ * including the Territorial Defence brigade expected to form at dawn.
  * Hovering an arrival point marks it on the map.
  */
-export function ReinforcementTicker({ day, onHoverNode }: { day: number; onHoverNode: (node: string | null) => void }) {
-  const arrivals = arrivalsTomorrow(day);
-  const windowRef = useRef<HTMLDivElement>(null);
-  const runRef = useRef<HTMLDivElement>(null);
-  const [overflow, setOverflow] = useState(false);
-
-  // Clear the map marker when the day turns or the ticker goes away.
+export function ReinforcementTicker({ state, onHoverNode }: { state: GameState; onHoverNode: (node: string | null) => void }) {
+  const { day } = state;
+  // Clear the map marker when the day turns or the panel goes away.
   useEffect(() => () => onHoverNode(null), [day, onHoverNode]);
 
+  // The panel grows upward onto more rows on busy days. Publish its height so the
+  // floating side boxes stop above it instead of covering it.
+  const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const measure = () => {
-      const w = windowRef.current;
-      const r = runRef.current;
-      setOverflow(!!w && !!r && r.scrollWidth > w.clientWidth);
+    const el = ref.current;
+    const host = document.documentElement;
+    if (!el) return;
+    const publish = () => host.style.setProperty('--ticker-h', `${el.offsetHeight}px`);
+    publish();
+    const obs = new ResizeObserver(publish);
+    obs.observe(el);
+    return () => {
+      obs.disconnect();
+      host.style.removeProperty('--ticker-h');
     };
-    measure();
-    const obs = new ResizeObserver(measure);
-    if (windowRef.current) obs.observe(windowRef.current);
-    return () => obs.disconnect();
   }, [day]);
 
   if (day >= LAST_DAY) return null;
 
-  const items = (copy: number) =>
-    arrivals.map((r, i) => <TickerItem key={`${copy}-${r.unit.name}-${i}`} r={r} onHoverNode={onHoverNode} />);
+  const arrivals = arrivalsTomorrow(day);
+  const tdIndex = nextTerritorialIndex(state);
+  const td = tdIndex === null ? null : TERRITORIAL_DEFENCE[tdIndex];
   const next = nextArrivalDay(day);
+  const count = arrivals.length + (td ? 1 : 0);
 
   return (
-    <div className="ticker" aria-label="Reinforcements arriving tomorrow">
+    <div className="ticker" ref={ref} aria-label="Reinforcements arriving tomorrow">
       <div className="ticker-label">
         Tomorrow · {DATES[day]}
-        <span>+1 TD brigade each dawn</span>
+        <span>
+          {count} {count === 1 ? 'formation' : 'formations'} arriving
+        </span>
       </div>
-      <div className="ticker-window" ref={windowRef}>
-        {arrivals.length === 0 ? (
+      <div className="ticker-window">
+        {arrivals.map((r, i) => (
+          <TickerItem key={`${r.unit.name}-${i}`} r={r} onHoverNode={onHoverNode} />
+        ))}
+        {td && (
+          <TickerItem
+            r={{ day: day + 1, side: 'UA', node: td.node, axis: 'Mobilisation', unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS } }}
+            onHoverNode={onHoverNode}
+          />
+        )}
+        {arrivals.length === 0 && (
           <div className="ticker-empty">
-            No scheduled formations tomorrow.
-            {next ? ` Next arrivals on day ${next} (${DATES[next - 1]}).` : ''}
-          </div>
-        ) : (
-          <div
-            className={`ticker-track ${overflow ? 'scrolling' : ''}`}
-            style={overflow ? { animationDuration: `${Math.max(16, arrivals.length * 5)}s` } : undefined}
-          >
-            <div className="ticker-run" ref={runRef}>
-              {items(0)}
-            </div>
-            {/* A second copy makes the scroll loop seamless; screen readers skip it. */}
-            {overflow && (
-              <div className="ticker-run" aria-hidden="true">
-                {items(1)}
-              </div>
-            )}
+            No scheduled formations{td ? ' besides Territorial Defence' : ''} tomorrow.
+            {next ? ` Next on day ${next} (${DATES[next - 1]}).` : ''}
           </div>
         )}
       </div>

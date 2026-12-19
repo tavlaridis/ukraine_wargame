@@ -202,17 +202,12 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .unit-tip .unit-row { padding: 3px 4px; }
 .unit-tip .hint { margin: 2px 0; font-size: 12px; }
 
-/* Reinforcement ticker: about two thirds of the screen wide, centred along the bottom of the map */
-.ticker { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); width: min(66vw, calc(100% - 20px)); height: 44px; display: flex; align-items: stretch; background: #2b2a26ee; color: #f4efe3; border: 1px solid #5b4a2c; border-radius: 6px; box-shadow: 0 3px 12px #0005; overflow: hidden; z-index: 3; font-size: 13px; }
+/* Reinforcements panel: about two thirds of the screen wide, centred along the bottom of the map. It lists all of tomorrow's arrivals and grows upward onto extra rows when they don't fit on one. */
+.ticker { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); width: min(66vw, calc(100% - 20px)); min-height: 44px; display: flex; align-items: stretch; background: #2b2a26ee; color: #f4efe3; border: 1px solid #5b4a2c; border-radius: 6px; box-shadow: 0 3px 12px #0005; overflow: hidden; z-index: 3; font-size: 13px; }
 .ticker-label { flex-shrink: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 12px; background: #5b4a2c; font: 700 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 1px; }
 .ticker-label span { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 11px; opacity: 0.85; }
-.ticker-window { flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
-.ticker-track { display: flex; width: max-content; }
-.ticker-track.scrolling { animation: ticker linear infinite; }
-.ticker:hover .ticker-track { animation-play-state: paused; }
-.ticker-run { display: flex; padding-left: 14px; }
-@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-.ticker-item { display: flex; align-items: center; gap: 6px; padding: 0 18px 0 0; margin-right: 18px; border-right: 1px solid #f4efe333; white-space: nowrap; cursor: default; }
+.ticker-window { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; row-gap: 6px; padding: 6px 0 6px 14px; }
+.ticker-item { display: flex; align-items: center; gap: 6px; padding: 0 18px 0 0; margin-right: 18px; min-height: 28px; border-right: 1px solid #f4efe333; white-space: nowrap; cursor: default; }
 .ticker-counter { flex-shrink: 0; }
 .ticker-name { font-weight: 700; background: #f4efe3; padding: 1px 5px; border-radius: 3px; }
 .ticker-where { color: #e6dcc4; }
@@ -222,9 +217,7 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 @keyframes ping { from { transform: scale(1); opacity: 0.9; } to { transform: scale(1.8); opacity: 0; } }
 .ticker-empty { padding: 0 14px; font-style: italic; opacity: 0.85; }
 @media (prefers-reduced-motion: reduce) {
-  .ticker-window { overflow-x: auto; }
-  .ticker-track, .arrival-ping { animation: none !important; }
-  .ticker-run[aria-hidden] { display: none; }
+  .arrival-ping { animation: none !important; }
 }
 
 /* HP (strength steps) counter in the unit tooltip */
@@ -422,15 +415,15 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 /* Floating boxes over a full-screen map. The day and date sit in the top-left
    corner; everything else floats in two columns (game state on the left, the
    selected location, menu and war diary on the right) clear of the
-   reinforcement ticker along the bottom. Gaps between boxes stay clickable. */
+   reinforcements panel along the bottom. Gaps between boxes stay clickable. */
 :root { --float-left-w: 290px; --float-right-w: 330px; }
 .date-corner { position: absolute; top: 0; left: 0; z-index: 6; display: flex; align-items: center; gap: 14px; padding: 6px 12px 7px 14px; background: #2b2a26ee; color: #f4efe3; border-bottom-right-radius: 10px; box-shadow: 0 3px 12px #0005; white-space: nowrap; }
 .date-corner.day { font: 700 20px Georgia, serif; }
 .date-corner .date { color: #d9cdb0; margin-left: 4px; }
 .float-col { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: 10px; pointer-events: none; overflow-y: auto; scrollbar-width: thin; padding: 8px 8px 8px; font-size: 14px; }
 .float-col > * { pointer-events: auto; flex-shrink: 0; }
-.float-left { top: 48px; left: 2px; bottom: 58px; width: calc(var(--float-left-w) + 16px); }
-.float-right { top: 2px; right: 2px; bottom: 58px; width: calc(var(--float-right-w) + 16px); }
+.float-left { top: 48px; left: 2px; bottom: calc(var(--ticker-h, 44px) + 14px); width: calc(var(--float-left-w) + 16px); }
+.float-right { top: 2px; right: 2px; bottom: calc(var(--ticker-h, 44px) + 14px); width: calc(var(--float-right-w) + 16px); }
 .float-box { position: relative; background: #fffaf0f2; border: 1px solid #5b4a2c55; border-radius: 8px; padding: 10px; box-shadow: 0 4px 16px #0005; animation: float-in 0.18s ease-out; }
 @keyframes float-in { from { opacity: 0; transform: translateY(-4px); } }
 .float-toggle { position: absolute; top: -7px; right: -7px; z-index: 1; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid #5b4a2c88; background: #fffaf0; color: #5b4a2c; font: 700 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0004; opacity: 0.55; transition: opacity 0.15s; }
