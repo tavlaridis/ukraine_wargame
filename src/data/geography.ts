@@ -39,12 +39,13 @@ export const SEA_LABELS = [
   { name: 'Sea of Azov', lon: 36.6, lat: 46.25 },
 ];
 
-export const COUNTRY_LABELS = [
-  { name: 'BELARUS', lon: 27.3, lat: 52.6 },
+/** Neighbouring countries (drawn greyed out) and, with `region`, labelled areas of Ukraine. */
+export const COUNTRY_LABELS: { name: string; lon: number; lat: number; region?: boolean }[] = [
+  { name: 'BELARUS', lon: 27.3, lat: 52.45 },
   { name: 'RUSSIA', lon: 38.5, lat: 51.6 },
   { name: 'RUSSIA', lon: 40.6, lat: 47.9 },
   { name: 'POLAND', lon: 22.8, lat: 51.4 },
   { name: 'MOLDOVA', lon: 28.5, lat: 47.3 },
   { name: 'ROMANIA', lon: 26.5, lat: 46.3 },
-  { name: 'CRIMEA', lon: 34.2, lat: 45.25 },
+  { name: 'CRIMEA', lon: 34.2, lat: 45.25, region: true },
 ];

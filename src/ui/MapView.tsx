@@ -186,7 +186,13 @@ export function MapView(props: MapViewProps) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const svg = svgRef.current!;
-    const measure = () => setSize({ w: svg.clientWidth, h: svg.clientHeight });
+    const measure = () => {
+      setSize({ w: svg.clientWidth, h: svg.clientHeight });
+      // A new window shape can bring the map's edge into sight; pull the view back.
+      const v = clampView(liveRef.current);
+      const l = liveRef.current;
+      if (v.x !== l.x || v.y !== l.y || v.w !== l.w) setView(v);
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(svg);
@@ -218,16 +224,31 @@ export function MapView(props: MapViewProps) {
     return { x: v.x + (clientX - r.left - ox) / s, y: v.y + (clientY - r.top - oy) / s };
   }
 
+  /**
+   * Keeps the view on the board: never zoomed out past the whole map, and never
+   * panned so that anything beyond the map's edge comes into sight. The screen
+   * shows more than the view box along one axis (preserveAspectRatio "meet"), so
+   * the limits are worked out on the area actually on screen; along an axis
+   * where the whole map already fits, the map is centred.
+   */
   function clampView(v: View): View {
-    const w = Math.min(Math.max(v.w, MAP_WIDTH / 8), MAP_WIDTH * 1.2);
+    const w = Math.min(Math.max(v.w, MAP_WIDTH / 8), MAP_WIDTH);
     const h = (w * MAP_HEIGHT) / MAP_WIDTH;
-    const x = Math.min(Math.max(v.x, -w * 0.5), MAP_WIDTH - w * 0.5);
-    const y = Math.min(Math.max(v.y, -h * 0.5), MAP_HEIGHT - h * 0.5);
-    return { x, y, w, h };
+    const el = layersRef.current;
+    const W = el?.clientWidth || w;
+    const H = el?.clientHeight || h;
+    const s = Math.min(W / w, H / h);
+    const visW = W / s;
+    const visH = H / s;
+    const centre = (c: number, vis: number, size: number) =>
+      vis >= size ? size / 2 : Math.min(Math.max(c, vis / 2), size - vis / 2);
+    const cx = centre(v.x + v.w / 2, visW, MAP_WIDTH);
+    const cy = centre(v.y + v.h / 2, visH, MAP_HEIGHT);
+    return { x: cx - w / 2, y: cy - h / 2, w, h };
   }
 
   function zoomed(v: View, factor: number, cx: number, cy: number): View {
-    const w = Math.min(Math.max(v.w * factor, MAP_WIDTH / 8), MAP_WIDTH * 1.2);
+    const w = Math.min(Math.max(v.w * factor, MAP_WIDTH / 8), MAP_WIDTH);
     const k = w / v.w;
     return clampView({ x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k, w, h: v.h * k });
   }
@@ -381,7 +402,7 @@ export function MapView(props: MapViewProps) {
         <button onClick={() => zoomCentre(1.4)} title="Zoom out">
           −
         </button>
-        <button onClick={() => setView(FULL)} title="Show the whole map">
+        <button onClick={() => setView(clampView(FULL))} title="Show the whole map">
           ⤢
         </button>
       </div>
@@ -493,6 +514,9 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
         <rect width="14" height="14" fill="#b9d3e0" />
         <path d="M0 7 q3.5 -3 7 0 t7 0" fill="none" stroke="#a7c5d5" />
       </pattern>
+      <clipPath id="board-edge">
+        <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
+      </clipPath>
       <clipPath id="land">
         <path d={LAND_PATH} />
       </clipPath>
@@ -511,8 +535,14 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
         <line x1="0" y1="0" x2="0" y2="9" stroke="#9e3b2f" strokeWidth="2" opacity="0.35" />
       </pattern>
     </defs>
-    <rect x={-MAP_WIDTH} y={-MAP_HEIGHT} width={MAP_WIDTH * 3} height={MAP_HEIGHT * 3} fill="url(#sea)" />
-    <path d={BG.neighbours} fill="#d3c9b0" stroke="#8d7f62" strokeWidth={1.2} />
+    {/* The board ends at the map's edge: geography beyond it is cut off and a frame drawn round it. */}
+    <g clipPath="url(#board-edge)">
+    <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill="url(#sea)" />
+    {/* Neighbouring countries sit outside the war: greyed out as if under fog,
+        with crisp borders so the frontier itself stays easy to read. */}
+    <path d={BG.neighbours} fill="#a9acae" />
+    <path d={BG.neighbours} fill="url(#fog)" opacity={0.22} />
+    <path d={BG.neighbours} fill="none" stroke="#3e4348" strokeWidth={2.5} strokeLinejoin="round" />
     <path d={BG.ukraine} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
     <path d={BG.crimea} fill="#ece2c6" stroke="#6d5d3d" strokeWidth={2.5} />
     {russianLand && (
@@ -530,7 +560,14 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
     {COUNTRY_LABELS.map((l) => {
       const p = project(l.lon, l.lat);
       return (
-        <text key={`${l.name}${l.lon}`} x={p.x} y={p.y} className="country-label" textAnchor="middle">
+        <text
+          key={`${l.name}${l.lon}`}
+          x={p.x}
+          y={p.y}
+          className={l.region ? 'region-label' : 'country-label'}
+          textAnchor="middle"
+          dominantBaseline="middle"
+        >
           {l.name}
         </text>
       );
@@ -562,6 +599,9 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
         <path d={fogLand} fill="url(#fog)" fillRule="evenodd" opacity={0.36} filter="url(#fog-soft)" />
       </g>
     )}
+
+    </g>
+    <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill="none" stroke="#1d2125" strokeWidth={6} pointerEvents="none" />
 
     {map.nodes.map((n) => (
       <NodeMarker key={n.id} node={n} owner={owner(n)} />
