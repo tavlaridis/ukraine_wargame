@@ -142,7 +142,10 @@ export interface DayStats {
 }
 
 export interface Pending {
-  /** Units that just moved and may still attack as part of the same action. */
+  /**
+   * Units that may attack as part of the same action: the ones that just moved
+   * plus any that were already there and have not acted today.
+   */
   unitIds: string[];
   node: string;
 }

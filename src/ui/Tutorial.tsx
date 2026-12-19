@@ -123,7 +123,7 @@ const STEPS: Step[] = [
           results table, and what each roll of the die does. Cities double or add half to the defence.
         </p>
         <p>
-          A stack that moves next to the enemy may attack in the same action. Each battle plays out roll by roll on the battle screen;
+          A stack that moves next to the enemy may attack in the same action, and your units already there that have not acted can join in. Each battle plays out roll by roll on the battle screen;
           press Continue when you have seen it.
         </p>
       </>
@@ -137,7 +137,7 @@ const STEPS: Step[] = [
       <>
         <p>
           <b>Dig in</b> is a free order. The units are dug in from dusk the next day if they stay put, and attacks on them are one column
-          worse. Moving or attacking loses it; defending does not.
+          worse. Moving or attacking loses it, and moving out costs a movement point; defending does not.
         </p>
         <p>
           <b>Retreat</b> pulls a stack back one road and costs an action. Careful: any unit that leaves a place next to the enemy, by

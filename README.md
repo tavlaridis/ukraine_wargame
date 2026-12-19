@@ -59,8 +59,10 @@ npm run dev      # open the printed localhost URL
   play out roll by roll on a battle screen.
 - A stack can split: move part of it, then send the rest somewhere else in the
   same action, or press **Done, the rest stay**.
+- A stack that moves next to the enemy can attack at once, and your idle units
+  already on that location can join the attack.
 - Orders: **Dig in** (free; dug in from dusk the next day if the units stay
-  put), **Retreat** one road (costs an action), air assault, and blowing or
+  put; moving out again costs 1 MP), **Retreat** one road (costs an action), air assault, and blowing or
   bridging rivers. Any unit leaving a location next to the enemy draws a free
   hit from each enemy location next door.
 - Scroll to zoom and drag to pan. **Rules & units** explains every rule and
