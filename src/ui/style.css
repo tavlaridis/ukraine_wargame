@@ -256,12 +256,11 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
 .tip-unit .swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
 .tip-hp { margin-left: auto; color: #555; }
 
-/* Time-of-day wheel: a 24-hour ring hanging from the top centre of the map */
-.time-wheel { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 3; line-height: 0; pointer-events: none; filter: drop-shadow(0 2px 4px #0006); }
-.time-wheel .tw-dial { pointer-events: visiblePainted; cursor: help; }
-.tw-hour { font: 700 11px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+/* Time-of-day bar: a sliding strip of hours joined to the right of the date box */
+.time-bar { line-height: 0; cursor: help; }
+.tb-hour { font: 700 10px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
 @media (prefers-reduced-motion: reduce) {
-  .tw-dial { transition: none !important; }
+  .tb-strip { transition: none !important; }
 }
 
 /* Battle screen */
@@ -421,7 +420,7 @@ table.oob td.where { font-size: 12px; color: #555; text-align: right; }
    selected location, menu and war diary on the right) clear of the
    reinforcement ticker along the bottom. Gaps between boxes stay clickable. */
 :root { --float-left-w: 290px; --float-right-w: 330px; }
-.date-corner { position: absolute; top: 0; left: 0; z-index: 6; padding: 8px 16px 9px 14px; background: #2b2a26ee; color: #f4efe3; border-bottom-right-radius: 10px; box-shadow: 0 3px 12px #0005; white-space: nowrap; }
+.date-corner { position: absolute; top: 0; left: 0; z-index: 6; display: flex; align-items: center; gap: 14px; padding: 6px 12px 7px 14px; background: #2b2a26ee; color: #f4efe3; border-bottom-right-radius: 10px; box-shadow: 0 3px 12px #0005; white-space: nowrap; }
 .date-corner.day { font: 700 20px Georgia, serif; }
 .date-corner .date { color: #d9cdb0; margin-left: 4px; }
 .float-col { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: 10px; pointer-events: none; overflow-y: auto; scrollbar-width: thin; padding: 8px 8px 8px; font-size: 14px; }

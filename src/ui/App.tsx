@@ -40,7 +40,7 @@ const CARD_SCALE = 1.7;
 import { Editor } from './Editor';
 import { EndReport } from './EndReport';
 import { ReinforcementTicker } from './ReinforcementTicker';
-import { TimeWheel } from './TimeWheel';
+import { TimeBar } from './TimeBar';
 import { WeatherBadge, WeatherCard, WeatherIcon, WeatherSky } from './Weather';
 import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
@@ -768,7 +768,6 @@ function Game({ openEditor }: { openEditor: () => void }) {
           overlay={tooltip}
         />
         <WeatherSky weather={state.weather} />
-        <TimeWheel state={state} />
         {!state.winner && <ReinforcementTicker day={state.day} onHoverNode={setArrivalHover} />}
         {preview && hover && (
           <div className="odds-tip">
@@ -791,8 +790,11 @@ function Game({ openEditor }: { openEditor: () => void }) {
         )}
       </div>
 
-      <div className="date-corner day" title="Day of the war">
-        Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
+      <div className="date-corner day">
+        <span title="Day of the war">
+          Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
+        </span>
+        <TimeBar state={state} />
       </div>
 
       <div className="float-col float-left game-panel">

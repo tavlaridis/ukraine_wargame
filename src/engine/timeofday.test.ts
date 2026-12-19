@@ -20,7 +20,7 @@ describe('time of day', () => {
     expect(timeOfDay(s)).toBe(DAWN_HOUR);
   });
 
-  it('copes with saves made before the wheel existed', () => {
+  it('copes with saves made before the time of day existed', () => {
     const s = newGame(1, { fog: false, cpu: null });
     delete s.actionsAtDawn;
     expect(timeOfDay(s)).toBe(DAWN_HOUR);

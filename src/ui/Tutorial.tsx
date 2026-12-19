@@ -157,7 +157,7 @@ const STEPS: Step[] = [
           Russian attacks push initiative toward Ukraine.
         </p>
         <p>
-          The wheel at the top of the map shows the hour: each action moves the day from dawn toward dusk. When you have nothing more to do,
+          The bar beside the date shows the hour: each action moves the day from dawn toward dusk. When you have nothing more to do,
           press “Pass for the rest of the day”. The day ends when both sides are done.
         </p>
         <p>

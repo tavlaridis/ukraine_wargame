@@ -224,7 +224,7 @@ export interface GameState {
   /** -3 (Ukraine) … +3 (Russia). */
   initiative: number;
   actionsLeft: Record<Side, number>;
-  /** Each side's actions at dawn, for the time-of-day wheel. Missing in older saves. */
+  /** Each side's actions at dawn, for the time-of-day bar. Missing in older saves. */
   actionsAtDawn?: Record<Side, number>;
   passed: Record<Side, boolean>;
   active: Side;
