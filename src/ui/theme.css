@@ -1,0 +1,318 @@
+/*
+ * Bold theme. Loaded after style.css and only restyles: the interface borrows
+ * the look of the counters (thick near-black frames, flat side colours, hard
+ * printed shadows) so boxes, buttons and dialogs read like pieces of the same
+ * boxed wargame. Layout and sizes stay as style.css sets them.
+ *
+ * Type: Black Ops One (stencil) for big display words, Oswald (condensed) for
+ * headings, labels and buttons, the system font for body text.
+ */
+:root {
+  --ink: #1d1a14;
+  --ink-2: #3a3326;
+  --paper: #f7f0de;
+  --paper-2: #ece1c4;
+  --paper-3: #e0d2ae;
+  --ru: #9e3b2f;
+  --ru-dark: #5c1d16;
+  --ua: #2f5d9e;
+  --ua-dark: #173563;
+  --gold: #ffd54a;
+  --hot: #e8731a;
+  --stencil: 'Black Ops One', Impact, 'Arial Black', sans-serif;
+  --cond: 'Oswald', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
+  --hard: 4px 4px 0 var(--ink);
+  --hard-sm: 2px 2px 0 var(--ink);
+  --lift: 0 10px 24px #0006;
+  /* Faint printed paper grain */
+  --grain: repeating-linear-gradient(0deg, #0000 0 3px, #5b4a2c07 3px 4px);
+}
+
+body { background: #1b1915; color: var(--ink); }
+
+/* ---------- Buttons: chunky, inked, press down ---------- */
+button {
+  font-family: var(--cond);
+  font-weight: 500;
+  font-size: 14px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--hard-sm);
+  transition: transform 0.06s, box-shadow 0.06s, background 0.12s;
+}
+button:hover:not(:disabled) { background: #fff; }
+button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
+button:disabled { opacity: 0.45; box-shadow: none; }
+button:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+button.on, button.on:hover:not(:disabled) { background: var(--hot); color: #fff; }
+button.primary,
+.welcome button.primary,
+.event-card button.primary,
+.battle-foot button.primary { background: var(--ink); color: var(--paper); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--hot); }
+button.primary:hover:not(:disabled),
+.welcome button.primary:hover:not(:disabled),
+.event-card button.primary:hover:not(:disabled),
+.battle-foot button.primary:hover:not(:disabled) { background: var(--ink-2); }
+.danger { color: var(--ru); border-color: var(--ru); }
+input[type='checkbox'] { accent-color: var(--ink); width: 15px; height: 15px; }
+select { font: inherit; border: 2px solid var(--ink); border-radius: 3px; background: #fff; }
+
+/* Close and fold buttons stay plain glyphs, not chunky buttons */
+.unit-tip .tip-close,
+.unit-panel .tip-close { box-shadow: none; border: none; background: none; text-transform: none; font-family: system-ui, sans-serif; }
+.unit-tip .tip-close:hover,
+.unit-panel .tip-close:hover:not(:disabled) { background: var(--paper-2); }
+.linkish { box-shadow: none; text-transform: none; font-family: inherit; letter-spacing: 0; color: var(--ru-dark); }
+.log-filter button { box-shadow: none; padding: 0 8px; font-size: 11px; border-width: 1.5px; letter-spacing: 0.5px; }
+.log-filter button.on { background: var(--ink); color: var(--paper); }
+
+/* ---------- Floating boxes: counters' frame and a black header bar ---------- */
+.float-box {
+  background: var(--grain), #f7f0def5;
+  border: 2.5px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: var(--hard), var(--lift);
+}
+.float-box h3,
+.panel h3 {
+  font: 600 14px/1.2 var(--cond);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--paper);
+  background: var(--ink);
+  margin: -10px -10px 8px;
+  padding: 5px 34px 5px 10px;
+}
+.float-box.folded h3 { margin: -6px -10px; }
+.float-box h3 .owner { color: var(--gold); font-weight: 400; letter-spacing: 1px; }
+.float-box.objectives h3 { background: var(--ru); box-shadow: inset 0 -3px 0 var(--ru-dark); }
+.log h3 { display: flex; }
+.float-toggle {
+  top: 4px; right: 5px;
+  width: 20px; height: 20px;
+  border: 1.5px solid var(--paper);
+  background: transparent;
+  color: var(--paper);
+  border-radius: 2px;
+  box-shadow: none;
+  font: 700 14px/1 system-ui, sans-serif;
+  opacity: 0.7;
+}
+.float-toggle:hover:not(:disabled) { background: var(--paper); color: var(--ink); opacity: 1; }
+.float-toggle:active:not(:disabled) { transform: none; }
+/* Boxes without a header bar keep the toggle on the corner */
+.turn-box > .float-toggle,
+.weather-box > .float-toggle,
+.menu-box > .float-toggle { top: -9px; right: -9px; background: var(--ink); border-color: var(--ink); color: var(--paper); border-radius: 50%; }
+.weather-box { background: none; border: none; box-shadow: none; }
+.weather-box.folded { padding: 0; }
+.menu-box { padding: 7px; gap: 6px; background: var(--ink); }
+.menu-box button { padding: 3px 9px; font-size: 13px; box-shadow: 2px 2px 0 #000; border-color: #000; }
+.float-box.notice { background: var(--gold); border-color: var(--ink); font-weight: 600; }
+.float-box.error { background: #fff0ee; border-color: var(--ru); box-shadow: 4px 4px 0 var(--ru); }
+.float-box.combat { background: var(--grain), #fff1dcf5; border-color: var(--ink); }
+.float-box.selection { scrollbar-color: var(--ink-2) transparent; }
+
+/* ---------- Day and date: a stencilled tab in the corner ---------- */
+.date-corner {
+  background: var(--ink);
+  border-bottom-right-radius: 0;
+  border-bottom: 4px solid;
+  border-image: linear-gradient(90deg, var(--ru) 0 50%, var(--ua) 50% 100%) 1;
+  box-shadow: 0 4px 0 #0008, 0 6px 16px #0006;
+  padding: 6px 14px 7px 16px;
+}
+.date-corner.day { font: 400 22px var(--stencil); letter-spacing: 1px; }
+.date-corner .date { font: 500 14px var(--cond); color: var(--gold); letter-spacing: 1.5px; text-transform: uppercase; margin-left: 8px; }
+
+/* ---------- Turn box ---------- */
+.turn-banner {
+  font: 400 21px/1.1 var(--stencil);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 10px 8px;
+  border: 2.5px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #fff3, var(--hard-sm);
+  background-image: repeating-linear-gradient(135deg, #0000 0 14px, #ffffff10 14px 28px) !important;
+  text-shadow: 2px 2px 0 #0006;
+}
+.init-label { font: 600 13px var(--cond); text-transform: uppercase; letter-spacing: 1px; margin-top: 10px; }
+.init-track { gap: 3px; }
+.init-track .cell { border: 2px solid var(--ink); border-radius: 2px; font: 600 13px var(--cond); background: #fff; }
+.init-track .cell.on { box-shadow: inset 0 0 0 2px #fff6; }
+.init-ends { font: 500 11px var(--cond); text-transform: uppercase; letter-spacing: 1px; color: var(--ink-2); }
+.actions { border-width: 2.5px; border-radius: 3px; background: #fff; font: 500 13px var(--cond); text-transform: uppercase; letter-spacing: 0.5px; }
+.actions b { font: 400 20px/1.1 var(--stencil); letter-spacing: 0.5px; text-transform: none; }
+.actions.active { box-shadow: var(--hard-sm); }
+.logistics .pips span { border: 1.5px solid var(--ru-dark); border-radius: 1px; width: 10px; }
+.logistics .pips span.on { background: var(--ru); }
+.turn-buttons { margin-top: 10px; }
+.turn-buttons button { flex: 1; }
+.winner { border: 3px solid var(--ink); border-radius: 3px; box-shadow: var(--hard); }
+.winner h2 { font: 400 30px var(--stencil); text-transform: uppercase; letter-spacing: 1px; text-shadow: 2px 2px 0 #0006; }
+
+/* ---------- Objectives ---------- */
+.objective { font-weight: 600; padding: 2px 0; }
+.objective span:last-child { font: 600 14px var(--cond); font-variant-numeric: tabular-nums; }
+.objective.done { color: var(--ru); }
+.or { font: 500 11px var(--cond); text-transform: uppercase; letter-spacing: 1.5px; color: var(--ink-2); font-style: normal; opacity: 0.7; }
+
+/* ---------- Weather ---------- */
+.weather-card { border: 2.5px solid var(--ink); border-radius: 4px; box-shadow: var(--hard), var(--lift) !important; position: relative; overflow: hidden; }
+.weather-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--wx, #888); }
+.weather-card { padding-left: 14px; }
+.weather-card.wx-clear { --wx: #f0b400; }
+.weather-card.wx-overcast { --wx: #8d949b; }
+.weather-card.wx-rain { --wx: #2f7fd0; }
+.weather-card.wx-mud { --wx: #7a5a32; }
+.wx-kicker { font: 500 11px var(--cond); letter-spacing: 2px; color: var(--ink-2); }
+.wx-label { font: 700 19px/1.1 var(--cond); text-transform: uppercase; letter-spacing: 0.5px; }
+.wx-actions { font: 500 11px var(--cond); text-transform: uppercase; }
+.wx-actions b { font: 400 30px var(--stencil); color: var(--ink); }
+.wx-outlook { border-top: 1.5px dashed #0003; font-family: var(--cond); text-transform: uppercase; letter-spacing: 0.5px; }
+.weather-badge { border: 2.5px solid var(--ink); border-radius: 4px; box-shadow: var(--hard); }
+.weather-badge b { font: 700 16px var(--cond); text-transform: uppercase; }
+.active-effects { border: 2px solid var(--ink); border-radius: 3px; box-shadow: var(--hard-sm); }
+.active-effects h3 { font: 600 12px var(--cond); letter-spacing: 1.5px; }
+
+/* ---------- Selected location panel ---------- */
+.unit-panel h4 { font: 600 13px var(--cond); letter-spacing: 2px; color: var(--ink); border-left: 4px solid var(--hot); padding-left: 6px; margin-top: 12px; }
+.group-box, .orders { border-top: 2px solid var(--ink); }
+.unit-row { border: 1.5px solid transparent; border-radius: 3px; }
+.unit-row:hover { background: var(--paper-2); border-color: var(--ink); }
+.unit-row.disabled:hover { border-color: transparent; }
+.unit-name { font: 600 15px/1.15 var(--cond); letter-spacing: 0.2px; }
+.unit-stats { color: var(--ink-2); }
+.hp-label { font-family: var(--cond); letter-spacing: 1px; }
+
+/* ---------- Diary ---------- */
+.diary-head { font: 600 14px var(--cond); text-transform: uppercase; letter-spacing: 1px; color: var(--ink); }
+.log li { border-bottom: 1px dashed #5b4a2c40; }
+.log li.combat { color: var(--ru-dark); font-weight: 600; }
+
+/* ---------- Map chrome ---------- */
+.zoom button { background: var(--ink); color: var(--paper); border-color: #000; box-shadow: 3px 3px 0 #0007; font-family: system-ui, sans-serif; }
+.zoom button:hover:not(:disabled) { background: var(--ink-2); }
+.map-title { font: 400 26px var(--stencil); fill: var(--ink-2); letter-spacing: 3px; }
+.country-label { font: 600 28px var(--cond); letter-spacing: 10px; text-transform: uppercase; }
+.odds-tip { border: 2.5px solid var(--ink); border-top: 8px solid var(--ru); border-radius: 3px; box-shadow: var(--hard), var(--lift); background: var(--grain), var(--paper); }
+.odds-tip b { font: 700 16px var(--cond); text-transform: uppercase; letter-spacing: 0.5px; }
+.unit-tip { border: 2.5px solid var(--ink); border-radius: 4px; box-shadow: var(--hard), var(--lift); background: var(--grain), #f7f0def5; }
+.unit-tip h3 { font: 600 13px var(--cond); letter-spacing: 1.5px; color: var(--ink); }
+.tip-card-name { font: 600 12px/1.15 var(--cond); }
+.tip-card-mp { font-family: var(--cond); letter-spacing: 0.5px; }
+.day-banner {
+  background: var(--ink);
+  border: 3px solid var(--paper);
+  outline: 3px solid var(--ink);
+  border-radius: 2px;
+  padding: 10px 34px 12px;
+  font: 500 14px var(--cond);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  box-shadow: 0 10px 30px #0008;
+}
+.day-banner b { font: 400 34px/1.1 var(--stencil); letter-spacing: 2px; color: var(--gold); }
+
+/* ---------- Reinforcement ticker ---------- */
+.ticker { background: #1d1a14f2; border: 2.5px solid #000; border-radius: 3px; box-shadow: 4px 4px 0 #000a, var(--lift); }
+.ticker-label { background: var(--gold); color: var(--ink); font: 400 14px/1.1 var(--stencil); letter-spacing: 1px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); padding-right: 22px; }
+.ticker-label span { font: 500 11px var(--cond); letter-spacing: 0.5px; opacity: 1; }
+.ticker-name { font: 600 13px var(--cond); background: var(--paper); color: var(--ink); border-radius: 2px; letter-spacing: 0.3px; }
+.ticker-place { color: var(--gold); }
+
+/* ---------- Overlays and dialogs ---------- */
+.overlay { background: #0e0c09cc; backdrop-filter: blur(2px); }
+.handoff {
+  border: 4px solid var(--ink);
+  outline: 3px solid #fff4;
+  outline-offset: -10px;
+  border-radius: 3px;
+  box-shadow: 8px 8px 0 #000a;
+  background-image: repeating-linear-gradient(135deg, #0000 0 18px, #ffffff0d 18px 36px) !important;
+  padding: 34px 60px;
+}
+.handoff .small { font: 500 13px var(--cond); text-transform: uppercase; letter-spacing: 2px; }
+.handoff h2 { font: 400 40px var(--stencil); text-transform: uppercase; letter-spacing: 2px; text-shadow: 3px 3px 0 #0007; }
+.handoff p { font: 500 16px var(--cond); text-transform: uppercase; letter-spacing: 1px; }
+.handoff button { font-size: 16px; padding: 7px 26px; }
+
+.welcome, .rules {
+  background: var(--grain), var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 8px 8px 0 #000a;
+}
+.welcome { border-top: 14px solid var(--ink); position: relative; }
+.welcome::before { content: ''; position: absolute; left: -3px; right: -3px; top: -14px; height: 4px; background: linear-gradient(90deg, var(--ru) 0 50%, var(--ua) 50% 100%); }
+.welcome h2 { font: 400 42px/1.05 var(--stencil); color: var(--ink); letter-spacing: 2px; text-transform: uppercase; margin-top: 6px; text-shadow: 3px 3px 0 var(--paper-3); }
+.welcome .setup label { font: 500 15px var(--cond); text-transform: uppercase; letter-spacing: 0.5px; }
+.rules h2 { font: 400 28px var(--stencil); letter-spacing: 1px; text-transform: uppercase; }
+.rules h3 { font: 600 17px var(--cond); text-transform: uppercase; letter-spacing: 1px; color: var(--ink); border-bottom: 2px solid var(--ink); padding-bottom: 2px; }
+.tabs { background: var(--paper); border-bottom: 2.5px solid var(--ink); padding: 8px 0; }
+.tabs button.on, .tabs button.on:hover:not(:disabled) { background: var(--ink); color: var(--paper); border-color: var(--ink); box-shadow: 2px 2px 0 var(--hot); }
+table.oob caption { font: 600 14px var(--cond); text-transform: uppercase; letter-spacing: 1px; color: var(--ink); }
+
+/* Tutorial */
+.tutorial { background: var(--grain), var(--paper); border: 3px solid var(--ink); border-radius: 4px; box-shadow: var(--hard), var(--lift); }
+.tutorial h3 { font: 600 19px var(--cond); text-transform: uppercase; letter-spacing: 0.5px; color: var(--ink); }
+.tutorial .task { border-left-width: 6px; border-left-color: var(--hot); background: #ffefc2; }
+.tutorial .step-count { font: 500 12px var(--cond); text-transform: uppercase; letter-spacing: 1px; }
+.tut-focus { outline-width: 4px !important; }
+
+/* ---------- Battle screen ---------- */
+.battle { background: var(--grain), var(--paper); border: 3px solid var(--ink); border-radius: 4px; box-shadow: 10px 10px 0 #000a; padding-top: 0; }
+.battle-head { background: var(--ink); color: var(--paper); margin: 0 -24px; padding: 12px 24px 10px; border-bottom: 4px solid; border-image: linear-gradient(90deg, var(--ru) 0 50%, var(--ua) 50% 100%) 1; }
+.battle-head h2 { font: 400 32px var(--stencil); text-transform: uppercase; letter-spacing: 2px; }
+.battle-head .small { color: var(--gold); font: 500 12px var(--cond); text-transform: uppercase; letter-spacing: 2px; }
+.bside { border: 2.5px solid var(--ink); border-radius: 3px; box-shadow: var(--hard-sm); }
+.bside-head { font: 600 15px var(--cond); text-transform: uppercase; letter-spacing: 1px; border-bottom: 2px solid var(--ink); }
+.bstrength { font: 400 26px var(--stencil); }
+.bunit-name { font: 600 12px/1.15 var(--cond); }
+.bodds { font: 400 34px var(--stencil); }
+.bmods li { background: var(--ink); color: var(--paper); border-radius: 2px; font: 500 12px var(--cond); letter-spacing: 0.5px; }
+.bcrt th, .bcrt td { border: 1.5px solid var(--ink); font-family: var(--cond); }
+.bcrt th:first-child, .bcrt tr:first-child th { background: var(--ink); color: var(--paper); }
+.bcrt .on { background: var(--gold); outline: 3px solid var(--ru); }
+.bstep { border-radius: 3px; }
+.bstep.roll { border: 2px solid var(--ink); }
+.bstep.roll.hit { border-color: var(--ru); box-shadow: 3px 3px 0 var(--ru); }
+.bstep.outcome { background: var(--ink); color: var(--paper); font-family: var(--cond); text-transform: uppercase; letter-spacing: 1px; font-size: 15px; }
+.battle-foot { border-top: 2.5px solid var(--ink); }
+.bresult { font: 400 22px var(--stencil); text-transform: uppercase; letter-spacing: 1px; }
+.die { border: 2px solid var(--ink); border-radius: 4px; box-shadow: var(--hard-sm); }
+
+/* ---------- Event dispatches ---------- */
+.event-card { background: var(--grain), var(--paper); border: 3px solid var(--ink); border-top: 14px solid var(--ink); border-radius: 4px; box-shadow: 8px 8px 0 #000a; position: relative; }
+.event-card::after { content: 'DISPATCH'; position: absolute; bottom: 24px; left: 26px; transform: rotate(-6deg); font: 400 17px var(--stencil); letter-spacing: 3px; color: var(--ru); border: 3px solid var(--ru); padding: 1px 8px; opacity: 0.5; pointer-events: none; }
+.event-kicker { font: 500 12px var(--cond); letter-spacing: 1.5px; color: var(--ink-2); }
+.event-card h2 { font: 700 28px/1.1 var(--cond); text-transform: uppercase; letter-spacing: 0.5px; color: var(--ink); }
+.event-results { background: var(--paper-2); border-left: 5px solid var(--ink); border-radius: 0; }
+.event-option { border: 2px solid var(--ink); border-radius: 3px; box-shadow: var(--hard-sm); text-transform: none; font-family: inherit; letter-spacing: 0; }
+.event-option b, .event-option strong { font: 600 15px var(--cond); text-transform: uppercase; letter-spacing: 0.5px; }
+.event-option:hover:not(:disabled) { background: #fff; border-color: var(--ink); }
+
+/* ---------- End report ---------- */
+.rbanner { border: 3px solid var(--ink); border-radius: 3px; box-shadow: var(--hard); }
+.rbanner h2 { font: 400 34px var(--stencil); text-transform: uppercase; letter-spacing: 1px; text-shadow: 2px 2px 0 #0005; }
+.rchart { border: 2px solid var(--ink); border-radius: 3px; }
+.rchart figcaption, .rcols h3 { font: 600 14px var(--cond); text-transform: uppercase; letter-spacing: 1px; }
+
+/* ---------- Side panels (map editor, replay) ---------- */
+.panel { background: var(--grain), var(--paper-2); border-left: 3px solid var(--ink); }
+.panel h3 { margin: 0 0 8px; }
+.panel .log, .panel .selection, .panel .day-box, .panel .objectives { border: 2px solid var(--ink); border-radius: 3px; overflow: hidden; }
+.panel .log h3, .panel .selection h3, .panel .day-box h3, .panel .objectives h3 { margin: -10px -10px 8px; }
+.unit-panel .tip-close { color: var(--paper); top: 0; right: 0; }
+.unit-panel .tip-close:hover:not(:disabled) { background: #fff2; }
+.float-box h3 .log-filter button { background: transparent; color: var(--paper); border-color: #f7f0de88; }
+.float-box h3 .log-filter button.on { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+.turn-banner .thinking { font-size: 16px; letter-spacing: 0.5px; }
+.event-card:has(.event-decision)::after { display: none; }
+.panel h2 { font: 400 22px var(--stencil); text-transform: uppercase; letter-spacing: 1px; margin: 0 0 4px; }
