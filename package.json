@@ -11,6 +11,8 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@fontsource/black-ops-one": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
