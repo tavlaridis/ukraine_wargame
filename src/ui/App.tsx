@@ -24,7 +24,7 @@ import {
   visibleNodes,
 } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { CRT, DATES, DIG_IN_DAYS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { CRT, DATES, DIG_IN_DAYS, DUG_IN_MOVE_PENALTY, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
 import type { Action, CombatReport, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
@@ -117,7 +117,8 @@ const TYPE_LABEL: Record<Unit['type'], string> = {
 function Game({ openEditor }: { openEditor: () => void }) {
   const [state, setState] = useState<GameState>(() => loadSaved() ?? newGame());
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
+  // A game saved mid move-then-attack opens with all the units that may attack selected.
+  const [selected, setSelected] = useState<string[]>(() => state.pending?.unitIds ?? []);
   const [dropMode, setDropMode] = useState(false);
   const [retreatMode, setRetreatMode] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
@@ -196,8 +197,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setEventsShown(firstUnshown(loaded));
       setBattle(null);
       setUndoStack([]);
-      setSelected([]);
-      setSelectedNode(null);
+      setSelected(loaded.pending?.unitIds ?? []);
+      setSelectedNode(loaded.pending?.node ?? null);
       setError(null);
       setDropMode(false);
       setRetreatMode(false);
@@ -221,8 +222,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const viewer: Side | null = state.winner ? null : (human ?? state.active);
   const seen = useMemo(() => (viewer ? visibleNodes(state, viewer) : null), [state, viewer]);
 
-  // While a move-then-attack is pending, the moved units are the selection.
-  const activeSelection = state.pending ? state.pending.unitIds : selected;
+  // While a move-then-attack is pending, the selection is limited to the units
+  // that may join it: the ones that moved plus any idle ones already there.
+  const activeSelection = state.pending ? selected.filter((id) => state.pending!.unitIds.includes(id)) : selected;
   const selectionOk = state.pending ? null : canActivate(state, selected);
 
   const supplied = useMemo(() => ({ RU: suppliedNodes(state, 'RU'), UA: suppliedNodes(state, 'UA') }), [state]);
@@ -390,7 +392,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
   }
 
   function toggleUnit(id: string) {
-    if (state.pending) return;
+    if (state.pending && !state.pending.unitIds.includes(id)) return;
     setDropMode(false);
     setRetreatMode(false);
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -503,7 +505,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
   // Free hits the selected units would draw by leaving contact (move or retreat).
   const selectedUnit = selected.length ? state.units.find((u) => u.id === selected[0]) : undefined;
   const pursuitDice = yourTurn && !state.pending && !selectionOk && selectedUnit ? pursuersOf(state, selectedUnit.node, selectedUnit.side).length : 0;
-  const groupMp = selected.length ? Math.min(...selected.map((id) => state.units.find((u) => u.id === id)?.mp ?? 0)) : 0;
+  const groupMp = selected.length
+    ? Math.min(...selected.map((id) => state.units.find((u) => u.id === id)).map((u) => (u ? u.mp - (u.dugIn ? DUG_IN_MOVE_PENALTY : 0) : 0)))
+    : 0;
 
   const stack = !state.pending && yourTurn ? state.activation : null;
   const combatBox = state.lastCombat && !battle ? (
@@ -582,11 +586,15 @@ function Game({ openEditor }: { openEditor: () => void }) {
           <ul className="unit-list">
             {state.pending.unitIds.map((id) => {
               const u = state.units.find((x) => x.id === id);
-              return u ? <UnitRow key={id} unit={u} checked selectable={false} inSupply={supplied[u.side].has(u.node)}
-                encircled={!homeSupplied[u.side].has(u.node)} onToggle={() => {}} /> : null;
+              return u ? <UnitRow key={id} unit={u} checked={selected.includes(id)} selectable inSupply={supplied[u.side].has(u.node)}
+                encircled={!homeSupplied[u.side].has(u.node)} onToggle={() => toggleUnit(id)} /> : null;
             })}
           </ul>
-          <p className="hint">The units just moved next to the enemy. Click a red location to attack, or finish the action.</p>
+          <p className="hint">
+            {state.pending.unitIds.some((id) => !state.units.find((u) => u.id === id)?.acted)
+              ? 'The units just moved next to the enemy. Units already here that have not acted can join in (untick any to leave out). Click a red location to attack, or finish the action.'
+              : 'The units just moved next to the enemy. Click a red location to attack, or finish the action.'}
+          </p>
           <button onClick={() => act({ type: 'endActivation' })}>Don't attack</button>
         </section>
       ) : selectedNode ? (
@@ -671,7 +679,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
                 <button
                   onClick={() => act({ type: 'digIn', unitIds: diggers })}
                   disabled={diggers.length === 0}
-                  title={`Free order. Dug in from dusk ${DIG_IN_DAYS === 1 ? 'tomorrow' : `in ${DIG_IN_DAYS} days`}: attacks here are −1 column. Moving or attacking loses it; defending does not.`}
+                  title={`Free order. Dug in from dusk ${DIG_IN_DAYS === 1 ? 'tomorrow' : `in ${DIG_IN_DAYS} days`}: attacks here are −1 column. Moving or attacking loses it (moving out costs ${DUG_IN_MOVE_PENALTY} MP); defending does not.`}
                 >
                   Dig in{diggers.length ? ` (${diggers.length})` : ''}
                 </button>
@@ -1262,6 +1270,7 @@ function MovePlanTip({ plan, pursuitDice, weather }: { plan: MovePlan; pursuitDi
       <div className="total">
         Move here: {plan.cost} of {plan.mp} MP
       </div>
+      {plan.dugInPenalty && <div className="move-stop">Leaving the trenches: −{plan.dugInPenalty} MP</div>}
       {plan.legs.map((leg) => (
         <div key={leg.to} className="move-leg">
           <span>

@@ -34,6 +34,8 @@ export const REPAIR_COST = 1;
  * from dusk of day N + DIG_IN_DAYS, if they have not moved or attacked since.
  */
 export const DIG_IN_DAYS = 1;
+/** MP a dug-in unit loses on the move that takes it out of its trenches. */
+export const DUG_IN_MOVE_PENALTY = 1;
 /**
  * Free hit on units that leave a location next to the enemy (by retreat order
  * or by moving off): every enemy-held location next to it rolls one die, and

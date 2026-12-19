@@ -23,6 +23,7 @@ import {
   STACK_LIMIT,
   WEATHER_INFO,
   WESTERN_AID_DAY,
+  DUG_IN_MOVE_PENALTY,
 } from '../engine/rules';
 import type { Side, Unit } from '../engine/types';
 import { COUNTER_H, COUNTER_W, Counter, HP_BAR_H, TypeSymbol } from './Counter';
@@ -85,7 +86,8 @@ function HowToPlay() {
         <li>
           Actions: the side with the initiative acts first, then the sides alternate. One action = pick units on one location
           and move them, attack with them, or move and then attack. The stack may split: the units left behind can move or
-          attack somewhere else as part of the same action. Each unit acts once per day.
+          attack somewhere else as part of the same action. Units that move next to the enemy may attack at once, and any units
+          already on that location that have not acted today can join the attack. Each unit acts once per day.
         </li>
         <li>Dusk: units out of supply lose a step (unless in a city), rested units recover, victory is checked.</li>
       </ul>
@@ -144,7 +146,8 @@ function HowToPlay() {
         <li>Russia gets +1 column of air support in clear weather. Units that attacked are tired (half attack) until they rest a day.</li>
         <li>
           <b>Digging in</b> is a free order: it costs no action. Units are dug in from dusk the day after the order (−1 column to
-          attack them). Moving, retreating or attacking loses it; defending does not, even with losses. Encircled units cannot dig
+          attack them). Moving, retreating or attacking loses it; defending does not, even with losses. Climbing out of the
+          trenches costs {DUG_IN_MOVE_PENALTY} MP on the move that leaves. Encircled units cannot dig
           in. From day {WESTERN_AID_DAY}, Western anti-tank weapons give −1 column against attacks that include a
           Russian tank formation.
         </li>

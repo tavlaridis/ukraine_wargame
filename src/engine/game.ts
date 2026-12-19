@@ -19,6 +19,7 @@ import {
   DEMOLITION_CHARGES,
   DEMOLITION_FIRST_DAY,
   DIG_IN_DAYS,
+  DUG_IN_MOVE_PENALTY,
   ENCIRCLED_DEFENCE,
   LOGISTICS_DAILY,
   LOGISTICS_FAR_RANGE,
@@ -373,6 +374,8 @@ export interface MovePlan {
   /** Movement points spent, out of `mp`. */
   cost: number;
   mp: number;
+  /** Set when dug-in units lose MP climbing out of their trenches. */
+  dugInPenalty?: number;
   /** Why the units must stop here (enemy zone of control, enemy city), if they must. */
   stop: string | null;
 }
@@ -419,7 +422,9 @@ export function movePlans(state: GameState, unitIds: string[]): Map<string, Move
   const units = unitIds.map((id) => getUnit(state, id));
   const side = units[0].side;
   const start = units[0].node;
-  const mp = Math.min(...units.map((u) => u.mp));
+  // Dug-in units lose MP getting out of their trenches.
+  const mp = Math.min(...units.map((u) => u.mp - (u.dugIn ? DUG_IN_MOVE_PENALTY : 0)));
+  const dugInPenalty = units.some((u) => u.dugIn) && mp < Math.min(...units.map((u) => u.mp)) ? DUG_IN_MOVE_PENALTY : undefined;
   const heavy = units.some((u) => HEAVY.includes(u.type));
   // Who stands where, gathered once instead of scanning every unit at each step.
   const enemyNodes = new Set<string>();
@@ -457,7 +462,7 @@ export function movePlans(state: GameState, unitIds: string[]): Map<string, Move
   for (const [id, plan] of best) {
     if (id === start) continue;
     const room = STACK_LIMIT - (ownCount.get(id) ?? 0);
-    if (room >= units.length) result.set(id, { ...plan, mp, stop: moveStop(state, id, side, enemyNodes) });
+    if (room >= units.length) result.set(id, { ...plan, mp, dugInPenalty, stop: moveStop(state, id, side, enemyNodes) });
   }
   return result;
 }
@@ -744,8 +749,9 @@ export function applyAction(prev: GameState, action: Action): GameState {
     case 'attack': {
       const pending = state.pending;
       if (pending) {
+        if (action.unitIds.length === 0) throw new Error('Select at least one unit.');
         if (!action.unitIds.every((id) => pending.unitIds.includes(id))) {
-          throw new Error('Only the units that just moved can attack in this action.');
+          throw new Error('Only the units on this location can attack in this action.');
         }
       } else {
         assertOk(canActivate(state, action.unitIds));
@@ -855,10 +861,18 @@ function assertOk(err: string | null) {
   if (err) throw new Error(err);
 }
 
+/**
+ * Units that just moved next to the enemy may attack as part of the same
+ * action, and so may the units already standing there that have not acted
+ * today: the whole stack can join the attack.
+ */
 function offerFollowUpAttack(state: GameState, unitIds: string[], node: string) {
   const supplied = suppliedNodes(state, state.active);
   if (adjacentToEnemy(state, node, state.active) && supplied.has(node)) {
-    state.pending = { unitIds, node };
+    const joiners = unitsAt(state, node, state.active)
+      .filter((u) => !u.acted && !unitIds.includes(u.id))
+      .map((u) => u.id);
+    state.pending = { unitIds: [...unitIds, ...joiners], node };
   }
 }
 
