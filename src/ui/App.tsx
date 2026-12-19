@@ -1261,8 +1261,11 @@ function UnitRow({
       <div className="unit-info">
         <div className="unit-name">{unit.name}</div>
         <div className="unit-stats">
-          {TYPE_LABEL[unit.type]} · Att {unit.attack} Def {unit.defence} MP {unit.mp}
+          {TYPE_LABEL[unit.type]}
           {tags.length > 0 && <span className="tags"> · {tags.join(', ')}</span>}
+        </div>
+        <div className="unit-stats unit-adm">
+          Att {unit.attack} · Def {unit.defence} · MP {unit.mp}
         </div>
       </div>
       <HpCounter steps={unit.steps} max={unit.maxSteps} />
