@@ -96,7 +96,7 @@ export function EventPopup({
   );
 }
 
-/** Lasting event effects in force today, for the left panel. */
+/** Lasting event effects in force today, for the weather box. */
 export function ActiveEffects({ state }: { state: GameState }) {
   const mods = (state.modifiers ?? []).filter((m) => m.untilDay >= state.day);
   if (!mods.length) return null;

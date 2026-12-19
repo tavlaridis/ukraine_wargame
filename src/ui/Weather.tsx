@@ -69,7 +69,7 @@ export function weatherOutlook(day: number): { weather: Weather; pct: number }[]
   return KINDS.map((weather, i) => ({ weather, pct: Math.round((w[i] / total) * 100) })).filter((o) => o.pct > 0);
 }
 
-/** Left-panel card: today's weather, what it does, and the odds for tomorrow. */
+/** Floating card on the left: today's weather, what it does, and the odds for tomorrow. */
 export function WeatherCard({ state }: { state: GameState }) {
   const info = WEATHER_INFO[state.weather];
   const outlook = state.day < LAST_DAY ? weatherOutlook(state.day + 1) : [];
@@ -110,7 +110,7 @@ export function WeatherCard({ state }: { state: GameState }) {
   );
 }
 
-/** Compact badge on the map, top left, with the effects on hover. */
+/** Compact badge shown when the weather card is folded away, with the effects on hover. */
 export function WeatherBadge({ state }: { state: GameState }) {
   const info = WEATHER_INFO[state.weather];
   const title = `${info.label}: ${info.actions} actions each.\n` + info.effects.map((e) => `• ${e.text}`).join('\n');
