@@ -28,6 +28,7 @@ import {
   expectedPursuitLoss,
   holdColumn,
   isEncircled,
+  links,
   other,
   previewCombat,
   reachableNodes,
@@ -45,6 +46,13 @@ const AIRFIELD_DROP_BONUS = 3;
 
 /** What the bot thinks one step lost to a free hit on leaving contact is worth. */
 const PURSUIT_STEP_COST = 2;
+
+/** How far away (in roads) Russian units count toward storming a fortress city. */
+const FORTRESS_RANGE = 4;
+/** Share of its value a fortress city keeps as a pull on Russian stacks (the rest moves to its ring). */
+const FORTRESS_PULL = 0.25;
+/** A city is a fortress when Russia's best nearby stack would attack it below this odds column (1 = 1:2). */
+const FORTRESS_COLUMN = 1;
 
 // ---------------------------------------------------------------------------
 // Static map facts
@@ -224,15 +232,63 @@ function ruRing(state: GameState): Map<string, number> {
   return ring;
 }
 
-/** Attraction of each location for Russian stacks: the best nearby prize, fading with distance. */
+/**
+ * Objectives Ukraine holds so strongly that even Russia's three best nearby
+ * units, stacked next door, could only attack them at 1:3 (in neutral
+ * weather): for example a dug-in Kyiv garrison facing Western anti-tank weapons. Storming them is hopeless, so the bot must cut them off
+ * instead, and paths do not run through them.
+ */
+function ruFortresses(state: GameState): Set<string> {
+  const forts = new Set<string>();
+  const neutral: GameState = { ...state, weather: 'overcast' };
+  for (const k of [...KYIV, ...DONBAS, 'odesa']) {
+    if (state.control[k] === 'RU' || unitsAt(state, k, 'UA').length === 0) continue;
+    const near = state.units
+      .filter((u) => u.side === 'RU' && dist(u.node, k) <= FORTRESS_RANGE)
+      .sort((a, b) => attackOf(b) - attackOf(a))
+      .slice(0, 3);
+    const from = GRAPH.neighbours(k).find((n) => !GRAPH.has(n.id, 'foreign'))?.id;
+    if (!from || near.length === 0) {
+      forts.add(k);
+      continue;
+    }
+    const ids = new Set(near.map((u) => u.id));
+    const s = { ...neutral, units: neutral.units.map((u) => (ids.has(u.id) ? { ...u, node: from, tired: false } : u)) };
+    if (previewCombat(s, [...ids], k).column < FORTRESS_COLUMN) forts.add(k);
+  }
+  return forts;
+}
+
+/** Road distances from `start`, over intact bridges, not passing through `blocked` locations. */
+function distancesAvoiding(state: GameState, start: string, blocked: Set<string>): Map<string, number> {
+  const d = new Map<string, number>([[start, 0]]);
+  const q = [start];
+  while (q.length) {
+    const cur = q.shift()!;
+    if (cur !== start && blocked.has(cur)) continue;
+    for (const nb of links(state, cur)) {
+      if (d.has(nb.id)) continue;
+      d.set(nb.id, d.get(cur)! + 1);
+      q.push(nb.id);
+    }
+  }
+  return d;
+}
+
+/**
+ * Attraction of each location for Russian stacks: the best nearby prize,
+ * fading with distance. A fortress pulls only weakly itself; its ring pulls
+ * instead, and distances go around it, so stacks queueing in front of a city
+ * they cannot storm look for the way round (across another bridge) to cut it off.
+ */
 function ruPotential(state: GameState, ring: Map<string, number>): Map<string, number> {
-  const goals = ALL_NODES.map((id) => ({ id, v: ruValue(state, id) })).filter((g) => g.v >= 5);
+  const forts = ruFortresses(state);
+  const goals = ALL_NODES.map((id) => ({ id, v: ruValue(state, id) * (forts.has(id) ? FORTRESS_PULL : 1) })).filter((g) => g.v >= 5);
   for (const [id, v] of ring) if (unitsAt(state, id, 'RU').length === 0) goals.push({ id, v });
-  const pot = new Map<string, number>();
-  for (const id of ALL_NODES) {
-    let p = 0;
-    for (const g of goals) p = Math.max(p, g.v * 0.72 ** dist(id, g.id));
-    pot.set(id, p);
+  const pot = new Map<string, number>(ALL_NODES.map((id) => [id, 0]));
+  for (const g of goals) {
+    const d = forts.size || state.blownBridges.length ? distancesAvoiding(state, g.id, forts) : DIST.get(g.id)!;
+    for (const id of ALL_NODES) pot.set(id, Math.max(pot.get(id)!, g.v * 0.72 ** (d.get(id) ?? 99)));
   }
   return pot;
 }
