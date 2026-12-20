@@ -5,7 +5,7 @@ in the style of *Battle of the Bulge*: simple chunky units with real formation
 names and insignia, a point-to-point road map, and an attacker racing the clock.
 Play against the computer (as either side) or with two players on one screen.
 
-![Day 1: the 47th Guards Tank Division, 6th Combined Arms Army and 11th Army Corps selected at Belgorod (units and orders in the box on the right, move costs on the green targets), with the odds of an attack on Kharkiv shown](docs/screenshot.png)
+![Day 1: the 47th Guards Tank Division, 6th Combined Arms Army and 11th Army Corps selected at Belgorod (units and orders in the box on the right, move costs on the green targets), the odds of an attack on Kharkiv shown, and tomorrow's Ukrainian reinforcements along the bottom](docs/screenshot.png)
 
 ## How to win
 
@@ -49,8 +49,15 @@ npm run dev      # open the printed localhost URL
   everything else floats over the map in boxes. On the left: the weather card
   (today's effects and tomorrow's odds), the turn box (initiative, actions,
   Logistics, **Pass** and **Undo**) and the objectives. On the right: the menu,
-  the selected location and the war diary. The small round button on a box's
-  corner folds it away; the game remembers which boxes you folded.
+  the selected location and the war diary. Along the bottom, the
+  reinforcement panel lists every formation arriving tomorrow, grouped by
+  where it arrives; hover a place name to find it on the map. The small round
+  button on a box's corner folds it away; the game remembers which boxes you
+  folded.
+- Each unit is a counter: its insignia and attack over defence on the left, the
+  NATO symbol in the middle and a green, orange or red strength bar beneath.
+  Hover a stack to see its units as cards with full names, movement points and
+  status (dug in, encircled).
 - Click a location to open it in a **box on the right**: every unit there with its
   strength and supply, and the orders for them. Untick any unit you want to
   leave behind. Click the location again, or empty map, to close it. Hovering a
@@ -68,7 +75,8 @@ npm run dev      # open the printed localhost URL
   put; moving out again costs 1 MP), **Retreat** one road (costs an action), air assault, and blowing or
   bridging rivers. Any unit leaving a location next to the enemy draws a free
   hit from each enemy location next door.
-- Scroll to zoom and drag to pan. **Rules & units** explains every rule and
+- Scroll to zoom and drag to pan; the view stops at the edge of the map.
+  Counters grow a little as you zoom out so they stay readable. **Rules & units** explains every rule and
   lists both orders of battle.
 - The game autosaves in the browser. **Save to file** and **Load file** keep a
   game to continue elsewhere.
@@ -77,13 +85,14 @@ npm run dev      # open the printed localhost URL
 
 - **Full map of Ukraine:** 198 towns and cities at their real positions, joined by highways, roads and tracks,
   drawn as winding atlas-style roads, with rivers, bridges, coastline and
-  oblast borders. Russian-held land is shaded red.
+  oblast borders. Russian-held land is shaded red, with a smooth front line;
+  neighbouring countries are greyed out and labelled.
 - **Real orders of battle:** about 50 formations at the start, each with its own
   name and insignia, plus a scheduled stream of Ukrainian reinforcements and a
-  Territorial Defence brigade each dawn. A ticker along the bottom of the map
-  shows tomorrow's arrivals; hover a place name to find it on the map.
+  Territorial Defence brigade each dawn. A panel along the bottom of the map
+  shows all of tomorrow's arrivals, grouped by arrival point.
 - **Bulge-style systems:** weather, an initiative track that drifts towards
-  Ukraine, a Russian Logistics pool, supply lines, encirclement and sieges
+  Ukraine (and can be spent on a stronger attack or a double action), a Russian Logistics pool, supply lines, encirclement and sieges
   (an encircled city supplies only its own garrison), air assaults onto
   airfields, bridge demolition and pontoon repair, dug-in defenders, and free
   hits on units pulling out of contact.
@@ -97,17 +106,25 @@ npm run dev      # open the printed localhost URL
   continue.
 - **Fog of war:** enemy-held country out of sight is darkened and enemy stacks
   show as **?** until your units are close. Your own territory is never fogged.
+- **Score and end-of-game report:** both sides are scored, the result is rated
+  (marginal, plain or decisive), and charts show how the war went day by day,
+  with the key moments and the formations that did the most damage.
 - **Computer opponent** for either side, with three difficulty levels.
 - **Floating boxes** over a full-screen map: game state on the left; the
   menu, selected location's units and orders, and the war diary on the right,
-  with a short hover summary on the map. Any box can be folded away.
+  with a short hover summary on the map. Any box can be folded away. The
+  interface is styled like the counters: inked frames, hard shadows and
+  stencil type.
 - **Undo** for your own moves until the enemy acts (never for attacks).
 - **War diary and replay** of the whole game.
 - **Sound and animations** (synthesised in the browser; animations respect
   "reduce motion").
 - **Map editor** for changing locations and roads.
 
-See [PLAN.md](PLAN.md) for the full design, the balance notes and the milestones.
+See [PLAN.md](PLAN.md) for the full design, the balance notes and the milestones,
+and [docs/balance-2026-12-19.md](docs/balance-2026-12-19.md) for the latest
+bot-vs-bot balance report. The target is for Russia to win a little under half
+of computer-vs-computer games.
 
 ## Editing the map
 
@@ -129,10 +146,16 @@ BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
 - `src/engine/` – pure rules engine (state + action → new state, seeded RNG). No UI code.
   - `rules.ts` holds the tunable numbers (combat table, weather, supply range).
   - `bot.ts` is the computer opponent (and the bot-vs-bot balance player); difficulty styles live at its end.
+  - `events.ts` holds the historical and random events; `report.ts` scores the game for the end report.
 - `src/data/` – game data:
   - `map.json` – locations (with board x/y, tags and starting owner) and links.
   - `units.ts` – order of battle, insignia, reinforcement schedule and Territorial Defence list.
   - `geography.json` – background coastlines, rivers, reservoirs and oblast borders,
     simplified from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
-- `src/ui/` – React + SVG board (`MapView` handles zoom/pan), floating boxes (`FloatBox` in App.tsx), battle screen, weather, time-of-day bar,
-  reinforcement ticker, tutorial, rules page and map editor.
+- `src/ui/` – React + SVG board (`MapView` handles zoom/pan, the map edge and
+  counter scaling), counters (`Counter.tsx`), floating boxes (`FloatBox` in
+  App.tsx), battle screen, event popups, end report, weather, time-of-day bar,
+  reinforcement panel (`ReinforcementTicker.tsx`), tutorial, rules page and map
+  editor.
+  - `theme.css` (loaded after `style.css`) is the bold look; new UI should use
+    its CSS variables (`--ink`, `--paper`, `--stencil`, `--cond`, `--hard`).
