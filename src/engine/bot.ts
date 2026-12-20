@@ -193,24 +193,46 @@ function myStacks(state: GameState, side: Side): Map<string, Unit[]> {
 // Russia
 
 
+/**
+ * Russia's plan, chosen once at the start of the game: take Kyiv, or cut
+ * Ukraine off from the sea by taking every port. Either way it needs the whole
+ * Donbas. It comes from the game's seed, so it stays the same all game (and on
+ * reload) and the human player can't see it.
+ */
+export type RuPlan = 'kyiv' | 'coast';
+export const COAST_PLAN_CHANCE = 0.3;
+/** What Kyiv is still worth to Russia when it is going for the coast. */
+const COAST_PLAN_KYIV = 20;
+export const ruPlan = (state: GameState): RuPlan => (hash(state.seed, 0x5eed) < COAST_PLAN_CHANCE ? 'coast' : 'kyiv');
+
+/** The objectives Russia besieges: Kyiv (or every port, going for the coast), the Donbas, and Odesa. */
+const ruGoals = (state: GameState) => (ruPlan(state) === 'coast' ? [...KYIV, ...DONBAS, ...PORTS] : [...KYIV, ...DONBAS, 'odesa']);
+
 /** What a location is worth to Russia if it does not hold it yet. */
 function ruValue(state: GameState, id: string): number {
   if (state.control[id] === 'RU') return 0;
   const uaDonbas = DONBAS.filter((d) => state.control[d] !== 'RU').length;
-  if (GRAPH.has(id, 'kyiv')) return 60;
+  const coast = ruPlan(state) === 'coast';
+  // Going for the coast, Kyiv is only pinned: worth taking if it is handed over.
+  if (GRAPH.has(id, 'kyiv')) return coast ? COAST_PLAN_KYIV : 60;
   // The last Donbas objectives decide the game: Russia needs every one.
   if (GRAPH.has(id, 'donbas')) return 30 + 30 / Math.max(1, uaDonbas);
-  if (GRAPH.has(id, 'port')) return id === 'odesa' ? 14 : 8;
+  if (GRAPH.has(id, 'port')) {
+    if (!coast) return id === 'odesa' ? 14 : 8;
+    // Cutting Ukraine off from the sea takes every port, so the last ones matter most.
+    const uaPorts = PORTS.filter((p) => state.control[p] !== 'RU').length;
+    return (id === 'odesa' ? 35 : 25) + 25 / Math.max(1, uaPorts);
+  }
   if (GRAPH.has(id, 'major_city')) return 6;
   if (GRAPH.isCity(id)) return 2;
   return 0.5;
 }
 
 /** How much Russia wants to keep a location it holds (objectives it has taken). */
-function ruHoldValue(id: string): number {
+function ruHoldValue(state: GameState, id: string): number {
   if (GRAPH.has(id, 'kyiv')) return 60;
   if (GRAPH.has(id, 'donbas')) return 35;
-  if (GRAPH.has(id, 'port')) return 10;
+  if (GRAPH.has(id, 'port')) return ruPlan(state) === 'coast' ? 35 : 10;
   if (GRAPH.isCity(id)) return 3;
   return 0;
 }
@@ -221,7 +243,7 @@ function ruHoldValue(id: string): number {
  */
 function ruRing(state: GameState): Map<string, number> {
   const ring = new Map<string, number>();
-  for (const k of [...KYIV, ...DONBAS, 'odesa']) {
+  for (const k of ruGoals(state)) {
     if (state.control[k] === 'RU' || unitsAt(state, k, 'UA').length === 0) continue;
     const v = ruValue(state, k) * 0.5;
     for (const nb of GRAPH.neighbours(k)) {
@@ -240,10 +262,10 @@ function ruRing(state: GameState): Map<string, number> {
  */
 function ruFortresses(state: GameState): Set<string> {
   const forts = new Set<string>();
-  // In the last days there is no time to go round: straight at them.
-  if (allOut(state)) return forts;
+  // Late on there is no time to go round: straight at them.
+  if (urgency(state) >= STORM_URGENCY) return forts;
   const neutral: GameState = { ...state, weather: 'overcast' };
-  for (const k of [...KYIV, ...DONBAS, 'odesa']) {
+  for (const k of ruGoals(state)) {
     if (state.control[k] === 'RU' || unitsAt(state, k, 'UA').length === 0) continue;
     const near = state.units
       .filter((u) => u.side === 'RU' && dist(u.node, k) <= FORTRESS_RANGE)
@@ -295,15 +317,16 @@ function ruPotential(state: GameState, ring: Map<string, number>): Map<string, n
   return pot;
 }
 
-/** Russia's clock: from the second week, losses matter less than taking what it still needs. */
-const urgency = (state: GameState) => Math.max(0, Math.min(1, (state.day - 6) / 6));
-
 /**
- * The last days: the divisions are no use to Russia once the clock runs out,
- * so it throws everything at what it still needs, at any odds, whatever it costs.
+ * Russia's clock. Over the last URGENCY_DAYS days urgency climbs from 0 to 1:
+ * its own losses count for less and less, it attacks at worse and worse odds,
+ * and by the end it throws everything at what it still needs, since the
+ * divisions are no use to it once the clock runs out.
  */
-export const ALL_OUT_DAYS = 3;
-const allOut = (state: GameState) => state.day > LAST_DAY - ALL_OUT_DAYS;
+export const URGENCY_DAYS = 7;
+export const urgency = (state: GameState) => Math.max(0, Math.min(1, (state.day - (LAST_DAY - URGENCY_DAYS)) / URGENCY_DAYS));
+/** From this urgency on, Russia stops going round fortress cities and goes straight at them. */
+const STORM_URGENCY = 0.6;
 
 function ruAttackScore(state: GameState, ids: string[], target: string, ring: Map<string, number>, from?: string): number {
   const e = estimate(state, ids, target, from);
@@ -311,26 +334,23 @@ function ruAttackScore(state: GameState, ids: string[], target: string, ring: Ma
   // Taking a ring position around a fortress city is worth nearly as much as the city.
   const stake = Math.max(ruValue(state, target), ring.get(target) ?? 0);
   if (e.cost > state.logistics) return -99;
-  if (allOut(state) && stake >= 5) {
-    // Last days: every step off a garrison Russia needs is progress; its own losses no longer count for much.
-    return e.pTake * (stake + 3) + e.defLoss * stake * 0.4 - e.attLoss * 0.5 - e.cost * 0.3;
-  }
-  if (e.column < (u > 0.5 ? 1 : 2) + style.caution) return -99;
-  return (
+  // Odds Russia will accept: 1.5:1 at first, then 1:2, and at the end any odds against an objective.
+  const objective = stake >= 5;
+  const minColumn = (objective && u >= 0.7 ? 0 : u >= 0.3 ? 1 : 2) + style.caution;
+  if (e.column < minColumn) return -99;
+  const careful =
     e.pTake * (stake + 3) +
     // Wearing down the garrison of something Russia needs is progress even when the attack fails.
     e.defLoss * (2.5 + stake / 10 + u * 2) -
     e.attLoss * (3.5 - u * 1.5) -
     e.pFail * 1.2 * (1 - u) -
-    e.cost * (state.logistics - e.cost < 2 ? 3 : 1.5) * (1 - u * 0.5)
-  );
+    e.cost * (state.logistics - e.cost < 2 ? 3 : 1.5) * (1 - u * 0.5);
+  if (!objective) return careful;
+  // All out: every step off a garrison Russia needs is progress; its own losses hardly count.
+  const allOut = e.pTake * (stake + 3) + e.defLoss * stake * 0.4 - e.attLoss * 0.5 - e.cost * 0.3;
+  return careful * (1 - u) + allOut * u;
 }
 
-/**
- * The units that just moved in a move-then-attack. Idle units already on the
- * location may join, but the bot leaves them out: it does not weigh what they
- * give up (trenches, their own action), and throwing them in cost both sides.
- */
 function pendingMovers(state: GameState): string[] {
   return state.pending!.unitIds.filter((id) => state.units.find((u) => u.id === id)?.acted);
 }
@@ -347,7 +367,12 @@ function botRussia(state: GameState): Action {
   }
 
   const supplied = suppliedNodes(state, 'RU');
+  // A Ukrainian-held city blocks supply until Russia takes it, so an empty one
+  // counts as supplied when a supplied location is next door: walking in takes it.
+  // Not on day 1 of the Kyiv plan, which spends its opening on the airborne strike.
   const ring = ruRing(state);
+  const canSupply = (dest: string) =>
+    supplied.has(dest) || ((state.day > 1 || ruPlan(state) === 'coast') && links(state, dest).some((n) => supplied.has(n.id)));
   const pot = ruPotential(state, ring);
   const cands: Candidate[] = [];
   const friends0 = (id: string) => unitsAt(state, id, 'RU').length;
@@ -357,7 +382,7 @@ function botRussia(state: GameState): Action {
     // Leaving an objective Russia holds, next to Ukrainian troops, hands it back.
     const holdCost = (leaving: number) =>
       leaving === unitsAt(state, node, 'RU').length && uaNear(node)
-        ? Math.max(ruHoldValue(node) * 0.8, (ring.get(node) ?? 0) * 0.9)
+        ? Math.max(ruHoldValue(state, node) * 0.8, (ring.get(node) ?? 0) * 0.9)
         : 0;
 
     for (const ids of subsets(stack)) {
@@ -376,7 +401,7 @@ function botRussia(state: GameState): Action {
       }
 
       for (const [dest, path] of reachableNodes(state, ids)) {
-        if (!supplied.has(dest)) continue;
+        if (!canSupply(dest)) continue;
         let score = (pot.get(dest)! - pot.get(node)!) * weight - pursuitCost;
         for (const n of path.slice(1)) score += ruValue(state, n) * 0.6;
         score -= holdCost(ids.length);
@@ -386,7 +411,7 @@ function botRussia(state: GameState): Action {
         const friends = unitsAt(state, dest, 'RU').length;
         if (friends > 0 && uaNear(dest)) score += 1;
         // Garrison an exposed objective.
-        if (ruHoldValue(dest) > 0 && state.control[dest] === 'RU' && friends === 0 && uaNear(dest)) score += ruHoldValue(dest) * 0.3;
+        if (ruHoldValue(state, dest) > 0 && state.control[dest] === 'RU' && friends === 0 && uaNear(dest)) score += ruHoldValue(state, dest) * 0.3;
         // Move and attack in one action.
         if (uaNear(dest)) {
           let follow = 0;
@@ -603,8 +628,8 @@ function withPush(state: GameState, action: Action): Action {
   const stake =
     state.active === 'RU' ? Math.max(ruValue(state, action.target), ruRing(state).get(action.target) ?? 0) : uaValue(state, action.target) * 0.6;
   const gain = (pushed.pTake - plain.pTake) * stake + (pushed.defLoss - plain.defLoss) * PUSH.stepValue - (pushed.attLoss - plain.attLoss) * PUSH.stepValue;
-  // Initiative is worth nothing after the last day: in the final push, spend it on any objective.
-  const threshold = state.active === 'RU' && allOut(state) && stake >= 5 ? 0 : PUSH.threshold;
+  // Initiative is worth nothing after the last day: as the clock runs down, Russia spends it ever more freely.
+  const threshold = state.active === 'RU' && stake >= 5 ? PUSH.threshold * (1 - urgency(state)) : PUSH.threshold;
   return gain > 0 && gain >= threshold ? { ...action, push: true } : action;
 }
 

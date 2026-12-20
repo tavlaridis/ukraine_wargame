@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { botAction } from './bot';
+import { COAST_PLAN_CHANCE, botAction, ruPlan, urgency } from './bot';
 import { applyAction, newGame } from './game';
 import { deserialiseGame } from './save';
 
@@ -23,5 +23,25 @@ describe('computer Russia in front of a city it cannot storm', () => {
       s = applyAction(s, a);
     }
     expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe("computer Russia's plan", () => {
+  it('goes for the coast in about a third of games and keeps its plan all game', () => {
+    let coast = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const s = newGame(seed, { fog: true, cpu: 'RU' });
+      if (ruPlan(s) === 'coast') coast++;
+      expect(ruPlan({ ...s, day: 9, rng: 12345 })).toBe(ruPlan(s));
+    }
+    expect(coast).toBeGreaterThan(400 * COAST_PLAN_CHANCE * 0.75);
+    expect(coast).toBeLessThan(400 * COAST_PLAN_CHANCE * 1.25);
+  });
+
+  it('presses harder as the last days run out', () => {
+    const s = newGame(1, { fog: true, cpu: 'RU' });
+    expect(urgency({ ...s, day: 7 })).toBe(0);
+    expect(urgency({ ...s, day: 8 })).toBeGreaterThan(0);
+    expect(urgency({ ...s, day: 14 })).toBe(1);
   });
 });
