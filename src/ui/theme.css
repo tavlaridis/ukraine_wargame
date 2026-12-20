@@ -187,11 +187,12 @@ select { font: inherit; border: 2px solid var(--ink); border-radius: 3px; backgr
 }
 .day-banner b { font: 400 34px/1.1 var(--stencil); letter-spacing: 2px; color: var(--gold); }
 
-/* ---------- Reinforcement ticker ---------- */
+/* ---------- Reinforcements panel ---------- */
 .ticker { background: #1d1a14f2; border: 2.5px solid #000; border-radius: 3px; box-shadow: 4px 4px 0 #000a, var(--lift); }
 .ticker-label { background: var(--gold); color: var(--ink); font: 400 14px/1.1 var(--stencil); letter-spacing: 1px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); padding-right: 22px; }
 .ticker-label span { font: 500 11px var(--cond); letter-spacing: 0.5px; opacity: 1; }
-.ticker-name { font: 600 13px var(--cond); background: var(--paper); color: var(--ink); border-radius: 2px; letter-spacing: 0.3px; }
+.ticker-name { font: 600 14px var(--cond); color: var(--paper); letter-spacing: 0.3px; }
+.ticker-place { font: 500 11px var(--cond); letter-spacing: 1.5px; }
 .ticker-place { color: var(--gold); }
 
 /* ---------- Overlays and dialogs ---------- */

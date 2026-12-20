@@ -20,9 +20,9 @@ function nextArrivalDay(day: number): number | null {
 
 /**
  * Tomorrow's full reinforcement schedule, in a panel along the bottom of the map.
- * Every arrival is listed at once (the panel wraps onto more rows rather than scrolling),
+ * Every arrival is listed at once, grouped by arrival point in one tidy row of tiles,
  * including the Territorial Defence brigade expected to form at dawn.
- * Hovering an arrival point marks it on the map.
+ * Hovering a place name marks it on the map.
  */
 export function ReinforcementTicker({ state, onHoverNode }: { state: GameState; onHoverNode: (node: string | null) => void }) {
   const { day } = state;
@@ -51,27 +51,23 @@ export function ReinforcementTicker({ state, onHoverNode }: { state: GameState; 
   const arrivals = arrivalsTomorrow(day);
   const tdIndex = nextTerritorialIndex(state);
   const td = tdIndex === null ? null : TERRITORIAL_DEFENCE[tdIndex];
+  const all: Reinforcement[] = [...arrivals];
+  if (td) all.push({ day: day + 1, side: 'UA', node: td.node, axis: 'Mobilisation', unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS } });
+  const groups = groupByPlace(all);
   const next = nextArrivalDay(day);
-  const count = arrivals.length + (td ? 1 : 0);
 
   return (
     <div className="ticker" ref={ref} aria-label="Reinforcements arriving tomorrow">
       <div className="ticker-label">
         Tomorrow · {DATES[day]}
         <span>
-          {count} {count === 1 ? 'formation' : 'formations'} arriving
+          {all.length} {all.length === 1 ? 'formation' : 'formations'} arriving
         </span>
       </div>
       <div className="ticker-window">
-        {arrivals.map((r, i) => (
-          <TickerItem key={`${r.unit.name}-${i}`} r={r} onHoverNode={onHoverNode} />
+        {groups.map((g) => (
+          <ArrivalGroup key={`${g.side}-${g.node}`} group={g} onHoverNode={onHoverNode} />
         ))}
-        {td && (
-          <TickerItem
-            r={{ day: day + 1, side: 'UA', node: td.node, axis: 'Mobilisation', unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS } }}
-            onHoverNode={onHoverNode}
-          />
-        )}
         {arrivals.length === 0 && (
           <div className="ticker-empty">
             No scheduled formations{td ? ' besides Territorial Defence' : ''} tomorrow.
@@ -83,10 +79,52 @@ export function ReinforcementTicker({ state, onHoverNode }: { state: GameState; 
   );
 }
 
-function TickerItem({ r, onHoverNode }: { r: Reinforcement; onHoverNode: (node: string | null) => void }) {
+interface PlaceGroup {
+  side: Reinforcement['side'];
+  node: string;
+  units: Reinforcement[];
+}
+
+/** One group per arrival point: Russia first, then the busiest places, then by name. */
+function groupByPlace(list: Reinforcement[]): PlaceGroup[] {
+  const map = new Map<string, PlaceGroup>();
+  for (const r of list) {
+    const key = `${r.side}-${r.node}`;
+    if (!map.has(key)) map.set(key, { side: r.side, node: r.node, units: [] });
+    map.get(key)!.units.push(r);
+  }
+  return [...map.values()].sort(
+    (a, b) =>
+      (a.side === b.side ? 0 : a.side === 'RU' ? -1 : 1) ||
+      b.units.length - a.units.length ||
+      GRAPH.node(a.node).name.localeCompare(GRAPH.node(b.node).name),
+  );
+}
+
+function ArrivalGroup({ group, onHoverNode }: { group: PlaceGroup; onHoverNode: (node: string | null) => void }) {
+  const where = GRAPH.node(group.node).name;
+  return (
+    <div className={`ticker-group side-${group.side}`}>
+      <div
+        className="ticker-place"
+        onMouseEnter={() => onHoverNode(group.node)}
+        onMouseLeave={() => onHoverNode(null)}
+        title={`Show ${where} on the map`}
+      >
+        {where}
+      </div>
+      <div className="ticker-units">
+        {group.units.map((r, i) => (
+          <TickerItem key={`${r.unit.name}-${i}`} r={r} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TickerItem({ r }: { r: Reinforcement }) {
   const unit = makeUnit('ticker', r);
   const c = SIDE_COLOURS[r.side];
-  const where = GRAPH.node(r.node).name;
   return (
     <div className="ticker-item" title={r.unit.name}>
       <svg width={40} height={20} className="ticker-counter">
@@ -94,20 +132,7 @@ function TickerItem({ r, onHoverNode }: { r: Reinforcement; onHoverNode: (node: 
         {unit.badge && <BadgeIcon badge={unit.badge} x={2} y={2} s={16} />}
         <TypeSymbol unit={unit} x={20} y={4} w={17} h={12} stroke={c.text} />
       </svg>
-      <span className="ticker-name" style={{ color: c.fill }}>
-        {r.unit.short}
-      </span>
-      <span className="ticker-where">
-        at{' '}
-        <span
-          className="ticker-place"
-          onMouseEnter={() => onHoverNode(r.node)}
-          onMouseLeave={() => onHoverNode(null)}
-          title={`Show ${where} on the map`}
-        >
-          {where}
-        </span>
-      </span>
+      <span className="ticker-name">{r.unit.short}</span>
     </div>
   );
 }
