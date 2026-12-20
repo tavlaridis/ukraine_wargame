@@ -37,7 +37,7 @@ import {
   withSupplyCache,
   unitsAt,
 } from './game';
-import { CRT } from './rules';
+import { CRT, LAST_DAY } from './rules';
 import { botDecision } from './events';
 import type { Action, Difficulty, GameState, Side, Unit } from './types';
 
@@ -240,6 +240,8 @@ function ruRing(state: GameState): Map<string, number> {
  */
 function ruFortresses(state: GameState): Set<string> {
   const forts = new Set<string>();
+  // In the last days there is no time to go round: straight at them.
+  if (allOut(state)) return forts;
   const neutral: GameState = { ...state, weather: 'overcast' };
   for (const k of [...KYIV, ...DONBAS, 'odesa']) {
     if (state.control[k] === 'RU' || unitsAt(state, k, 'UA').length === 0) continue;
@@ -296,12 +298,24 @@ function ruPotential(state: GameState, ring: Map<string, number>): Map<string, n
 /** Russia's clock: from the second week, losses matter less than taking what it still needs. */
 const urgency = (state: GameState) => Math.max(0, Math.min(1, (state.day - 6) / 6));
 
+/**
+ * The last days: the divisions are no use to Russia once the clock runs out,
+ * so it throws everything at what it still needs, at any odds, whatever it costs.
+ */
+export const ALL_OUT_DAYS = 3;
+const allOut = (state: GameState) => state.day > LAST_DAY - ALL_OUT_DAYS;
+
 function ruAttackScore(state: GameState, ids: string[], target: string, ring: Map<string, number>, from?: string): number {
   const e = estimate(state, ids, target, from);
   const u = urgency(state);
-  if (e.cost > state.logistics || e.column < (u > 0.5 ? 1 : 2) + style.caution) return -99;
   // Taking a ring position around a fortress city is worth nearly as much as the city.
   const stake = Math.max(ruValue(state, target), ring.get(target) ?? 0);
+  if (e.cost > state.logistics) return -99;
+  if (allOut(state) && stake >= 5) {
+    // Last days: every step off a garrison Russia needs is progress; its own losses no longer count for much.
+    return e.pTake * (stake + 3) + e.defLoss * stake * 0.4 - e.attLoss * 0.5 - e.cost * 0.3;
+  }
+  if (e.column < (u > 0.5 ? 1 : 2) + style.caution) return -99;
   return (
     e.pTake * (stake + 3) +
     // Wearing down the garrison of something Russia needs is progress even when the attack fails.
@@ -589,7 +603,9 @@ function withPush(state: GameState, action: Action): Action {
   const stake =
     state.active === 'RU' ? Math.max(ruValue(state, action.target), ruRing(state).get(action.target) ?? 0) : uaValue(state, action.target) * 0.6;
   const gain = (pushed.pTake - plain.pTake) * stake + (pushed.defLoss - plain.defLoss) * PUSH.stepValue - (pushed.attLoss - plain.attLoss) * PUSH.stepValue;
-  return gain >= PUSH.threshold ? { ...action, push: true } : action;
+  // Initiative is worth nothing after the last day: in the final push, spend it on any objective.
+  const threshold = state.active === 'RU' && allOut(state) && stake >= 5 ? 0 : PUSH.threshold;
+  return gain > 0 && gain >= threshold ? { ...action, push: true } : action;
 }
 
 export function botAction(state: GameState): Action {
