@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { COUNTRY_LABELS, GEOGRAPHY, OCCUPIED_DONBAS, RIVER_LABELS, SEA_LABELS } from '../data/geography';
 import { MAP_HEIGHT, MAP_WIDTH, project } from '../data/projection';
 import type { GameMap, MapNode, Side } from '../engine/types';
@@ -52,6 +53,14 @@ interface View {
 }
 
 const FULL: View = { x: 0, y: 0, w: MAP_WIDTH, h: MAP_HEIGHT };
+
+/**
+ * How much of the map is drawn beyond each edge of the screen, as a fraction of
+ * the screen's width/height. A pan or wheel-zoom moves the drawn board with a
+ * CSS transform, so this margin is what slides into sight during the gesture
+ * instead of empty background. A drag that runs past it redraws mid-gesture.
+ */
+const OVERSCAN = 0.5;
 
 /** 0 = counters grow with the map, 1 = counters keep one size on screen. */
 const COUNTER_ZOOM_DAMPING = 0.6;
@@ -208,11 +217,11 @@ export function MapView(props: MapViewProps) {
   // The board's size on screen, so the overlay can be placed over map points.
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
-    const svg = svgRef.current!;
     const measure = () => {
-      setSize({ w: svg.clientWidth, h: svg.clientHeight });
+      const layers = layersRef.current!;
+      setSize({ w: layers.clientWidth, h: layers.clientHeight });
       const l0 = liveRef.current;
-      layersRef.current?.style.setProperty('--counter-k', String(counterScale(Math.min(svg.clientWidth / l0.w, svg.clientHeight / l0.h))));
+      layers.style.setProperty('--counter-k', String(counterScale(Math.min(layers.clientWidth / l0.w, layers.clientHeight / l0.h))));
       // A new window shape can bring the map's edge into sight; pull the view back.
       const v = clampView(liveRef.current);
       const l = liveRef.current;
@@ -220,7 +229,7 @@ export function MapView(props: MapViewProps) {
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(svg);
+    ro.observe(layersRef.current!);
     return () => ro.disconnect();
   }, []);
 
@@ -330,7 +339,18 @@ export function MapView(props: MapViewProps) {
     } else {
       const el = layersRef.current!;
       const k = Math.max(d.start.w / el.clientWidth, d.start.h / el.clientHeight);
-      previewView(clampView({ ...d.start, x: d.start.x - dx * k, y: d.start.y - dy * k }));
+      const v = clampView({ ...d.start, x: d.start.x - dx * k, y: d.start.y - dy * k });
+      previewView(v);
+      // Nearly out of the drawn margin: redraw around the new view and carry on from here.
+      const c = committedRef.current;
+      const s = Math.min(el.clientWidth / c.w, el.clientHeight / c.h);
+      if (Math.abs(v.x - c.x) * s > el.clientWidth * OVERSCAN * 0.8 || Math.abs(v.y - c.y) * s > el.clientHeight * OVERSCAN * 0.8) {
+        // Synchronously, so no frame shows the old drawing without its transform.
+        flushSync(() => setView(v));
+        d.start = v;
+        d.sx = e.clientX;
+        d.sy = e.clientY;
+      }
     }
   }
 
@@ -358,7 +378,21 @@ export function MapView(props: MapViewProps) {
     zoomAt(f, v.x + v.w / 2, v.y + v.h / 2);
   };
 
-  const viewBox = `${view.x} ${view.y} ${view.w} ${view.h}`;
+  // The SVG layers reach OVERSCAN beyond each screen edge (see .board-overscan),
+  // and their view box is widened to match so the map lines up with `view`.
+  const viewBox = (() => {
+    if (!size.w || !size.h) return `${view.x} ${view.y} ${view.w} ${view.h}`;
+    const s = Math.min(size.w / view.w, size.h / view.h);
+    const x0 = view.x - (size.w / s - view.w) / 2 - (size.w * OVERSCAN) / s;
+    const y0 = view.y - (size.h / s - view.h) / 2 - (size.h * OVERSCAN) / s;
+    return `${x0} ${y0} ${(size.w * (1 + 2 * OVERSCAN)) / s} ${(size.h * (1 + 2 * OVERSCAN)) / s}`;
+  })();
+  const overscanStyle = {
+    left: `${-OVERSCAN * 100}%`,
+    top: `${-OVERSCAN * 100}%`,
+    width: `${(1 + 2 * OVERSCAN) * 100}%`,
+    height: `${(1 + 2 * OVERSCAN) * 100}%`,
+  } as const;
   const nodeMove = !!props.onNodeMove;
   // Click targets on top of everything. Built only when the map or selection
   // changes; the handlers read the latest props through propsRef.
@@ -397,7 +431,7 @@ export function MapView(props: MapViewProps) {
         onPointerUp={onPointerUp}
         onPointerCancel={endDrag}
       >
-        <svg ref={svgRef} className="board" viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
+        <svg ref={svgRef} className="board" style={overscanStyle} viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
           <BoardBase
             map={map}
             control={control}
@@ -411,11 +445,11 @@ export function MapView(props: MapViewProps) {
         {/* Highlights, counters and animations get layers of their own, so they
             repaint without redrawing the whole map underneath. */}
         {props.underlay && (
-          <svg className="board board-top" viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
+          <svg className="board board-top" style={overscanStyle} viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
             {props.underlay}
           </svg>
         )}
-        <svg className="board board-top" viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
+        <svg className="board board-top" style={overscanStyle} viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
           {children}
           {hitTargets}
         </svg>
