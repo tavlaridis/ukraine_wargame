@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { botAction } from './bot';
-import { applyAction, newGame, objectiveStatus, unitsAt } from './game';
+import { airdropTargets, applyAction, newGame, objectiveStatus, reachableNodes, unitsAt } from './game';
 import type { GameState } from './types';
 
 const HOT_SEAT = { fog: true, cpu: null };
@@ -28,11 +28,10 @@ describe('bot vs bot', () => {
       results.push(`seed ${seed}: ${s.winner} d${s.day} donbas ${o.donbas.held}/${o.donbas.total} kyiv ${o.kyiv.held} ports ${o.ports.held}/${o.ports.total}`);
     }
     if (process.env.BALANCE_REPORT) writeFileSync(process.env.BALANCE_REPORT, results.join('\n') + `\nRussian wins: ${ruWins}/${games}\n`);
-    // The design target is about 45%. Since the computer's Russia learned to go for Kyiv
-    // first (22 Dec 2026) it wins about 82% against this computer Ukraine, which has not
-    // had the same work. Lower the upper limit again once the balance is retuned.
-    expect(ruWins).toBeGreaterThanOrEqual(8);
-    expect(ruWins).toBeLessThanOrEqual(games * 0.9);
+    // The design target is about 45%. Russia wins about 33% over 400 games since the
+    // computer's Ukraine learned to counterattack around Kyiv (22 Dec 2026).
+    expect(ruWins).toBeGreaterThanOrEqual(games * 0.15);
+    expect(ruWins).toBeLessThanOrEqual(games * 0.7);
   }, 180_000);
 });
 
@@ -46,6 +45,29 @@ describe('computer opponent', () => {
       }
     }
   });
+
+  it('counterattacks out of Kyiv, but never leaves it open to the Russians', () => {
+    let strikes = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      let s = newGame(seed, HOT_SEAT);
+      while (!s.winner && s.day <= 3) {
+        const before = s;
+        const a = botAction(s);
+        s = applyAction(s, a);
+        if (a.type !== 'attack' || before.active !== 'UA' || before.units.find((u) => u.id === a.unitIds[0])!.node !== 'kyiv') continue;
+        strikes++;
+        if (unitsAt(s, 'kyiv', 'UA').length > 0) continue;
+        // Everyone moved out: no Russian unit may be able to walk or drop in.
+        const ru = { ...s, active: 'RU' as const, pending: null, activation: null };
+        for (const u of ru.units.filter((x) => x.side === 'RU' && !x.acted)) {
+          expect(reachableNodes(ru, [u.id]).has('kyiv')).toBe(false);
+          expect(airdropTargets(ru, u.id)).not.toContain('kyiv');
+        }
+        expect(s.actionsLeft.UA).toBeGreaterThan(0);
+      }
+    }
+    expect(strikes).toBeGreaterThan(0);
+  }, 60_000);
 
   it('plays either side against a human', () => {
     for (const cpu of ['RU', 'UA'] as const) {
