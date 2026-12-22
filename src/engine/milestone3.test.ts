@@ -149,7 +149,8 @@ describe('fog of war', () => {
     const hidden = s.log.filter((e) => e.hiddenFrom === 'UA');
     expect(hidden.length).toBeGreaterThan(0);
     expect(logFor(s, 'UA').length).toBe(s.log.length - hidden.length);
-    expect(logFor(s, null).length).toBe(s.log.length);
+    // With no fog the full entries are shown, not the vaguer ones written for one side.
+    expect(logFor(s, null)).toEqual(s.log.filter((e) => !e.onlyFor));
   });
 });
 

@@ -138,7 +138,7 @@ scenario, such as removing a location where units start.
 ## Develop
 
 ```bash
-npm test         # engine tests (Vitest), including full bot-vs-bot games
+npm test         # tests (Vitest), including full bot-vs-bot games
 npm run build    # type-check and build to dist/
 BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
 ```
@@ -153,8 +153,8 @@ BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
   - `geography.json` – background coastlines, rivers, reservoirs and oblast borders,
     simplified from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
 - `src/ui/` – React + SVG board (`MapView` handles zoom/pan, the map edge and
-  counter scaling), counters (`Counter.tsx`), floating boxes (`FloatBox` in
-  App.tsx), battle screen, event popups, end report, weather, time-of-day bar,
+  counter scaling), counters (`Counter.tsx`), floating boxes
+  (`FloatBox.tsx`), battle screen, event popups, end report, weather, time-of-day bar,
   reinforcement panel (`ReinforcementTicker.tsx`), tutorial, rules page and map
   editor.
   - `theme.css` (loaded after `style.css`) is the bold look; new UI should use

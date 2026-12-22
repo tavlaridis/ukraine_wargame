@@ -259,6 +259,8 @@ export interface GameState {
   stats: DayStats;
   /** Index into the Territorial Defence spawn list. */
   tdSpawned: number;
+  /** Brigades passed over because their city was full: they form when it has room. Missing in older saves. */
+  tdWaiting?: number[];
   nextUnitNumber: number;
   winner: Side | null;
   winReason: string | null;

@@ -1,6 +1,7 @@
 // Saving and loading games as JSON files.
 import { GRAPH } from './graph';
-import { DEMOLITION_CHARGES, LAST_DAY, LOGISTICS_MAX } from './rules';
+import { DEMOLITION_CHARGES, LAST_DAY, LOGISTICS_MAX, WEATHER_INFO } from './rules';
+import { EVENTS } from './events';
 import type { GameState, LogEntry } from './types';
 
 export const SAVE_FORMAT = 'fourteen-days-save';
@@ -62,6 +63,9 @@ function migrate(s: GameState): GameState {
     s.modifiers = [];
   }
   fillNewLocations(s);
+  // The last battle is only for show: drop one this map or version cannot draw.
+  const c = s.lastCombat;
+  if (c && !(GRAPH.nodes.has(c.target) && GRAPH.nodes.has(c.from) && Array.isArray(c.modifiers))) s.lastCombat = null;
   if (!Array.isArray(old.history)) {
     s.history = [];
     s.noReplay = true;
@@ -74,13 +78,32 @@ function checkState(s: GameState | undefined): asserts s is GameState {
     throw new Error(`That file is not a usable saved game: ${why}.`);
   };
   if (!s || typeof s !== 'object') return bad('no game state');
-  if (!Array.isArray(s.units) || typeof s.control !== 'object' || !Array.isArray(s.log)) bad('missing units, control or log');
+  const isObject = (v: unknown) => !!v && typeof v === 'object';
+  const isNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const isSide = (v: unknown) => v === 'RU' || v === 'UA';
+  if (!Array.isArray(s.units) || !isObject(s.control) || !Array.isArray(s.log)) bad('missing units, control or log');
+  if (s.log.some((e: unknown) => typeof e !== 'string' && !(isObject(e) && typeof (e as LogEntry).text === 'string'))) bad('the war diary is damaged');
   if (!(s.day >= 1 && s.day <= LAST_DAY)) bad('the day is out of range');
   if (s.active !== 'RU' && s.active !== 'UA') bad('no active side');
+  if (!Object.hasOwn(WEATHER_INFO, s.weather)) bad('the weather is unknown');
+  if (!isNumber(s.rng) || !isNumber(s.initiative)) bad('the dice or the initiative are missing');
+  if (!isObject(s.actionsLeft) || !isNumber(s.actionsLeft.RU) || !isNumber(s.actionsLeft.UA)) bad('the actions left are missing');
+  if (!isObject(s.passed) || !isObject(s.stats)) bad('the day\'s record is missing');
+  if (!isNumber(s.tdSpawned) || !isNumber(s.nextUnitNumber)) bad('the reinforcement record is missing');
+  if (s.winner && !isSide(s.winner)) bad('the winner is unknown');
+  const eventIds = new Set(EVENTS.map((e) => e.id));
+  if (Array.isArray(s.events) && s.events.some((e) => !eventIds.has(e?.id) || !Array.isArray(e.results))) bad('it has an unknown event');
+  if (s.decision && !(s.events ?? []).some((e) => e.id === s.decision!.eventId && EVENTS.find((d) => d.id === e.id)?.decision)) bad('it waits on an unknown decision');
+  const ids = new Set(s.units.map((u) => u?.id));
+  for (const open of [s.pending, s.activation]) {
+    if (open && !(GRAPH.nodes.has(open.node) && Array.isArray(open.unitIds) && open.unitIds.every((id) => ids.has(id)))) bad('the action in progress is damaged');
+  }
   for (const u of s.units) {
+    if (!isObject(u) || !isSide(u.side) || ![u.attack, u.defence, u.mp, u.steps, u.maxSteps].every(isNumber)) bad('a unit is damaged');
     if (!GRAPH.nodes.has(u.node)) bad(`unit ${u.short ?? u.id} stands on unknown location "${u.node}" (saved on an older map?)`);
     if (!u.badge) bad('it was saved before unit insignia existed');
   }
+  if (Object.values(s.control).some((v) => !isSide(v))) bad('a location has no owner');
   if (!Object.keys(s.control).some((id) => GRAPH.nodes.has(id))) bad('none of its locations are on this map');
 }
 

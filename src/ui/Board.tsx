@@ -55,8 +55,8 @@ function useCaptureFlashes(state: GameState): Flash[] {
     if (changed.length === 0 || changed.length > 6) return;
     const key = state.history.length;
     setFlashes(changed.map((node) => ({ key, node, side: state.control[node] })));
-    const t = setTimeout(() => setFlashes([]), 1600);
-    return () => clearTimeout(t);
+    // Not cancelled by the next action, which would leave the marks on the map for good.
+    setTimeout(() => setFlashes((f) => (f[0]?.key === key ? [] : f)), 1600);
   }, [state.control, state.history.length]);
   return flashes;
 }
@@ -69,8 +69,7 @@ function useCombatBurst(state: GameState) {
   useEffect(() => {
     if (!c) return;
     setBurst({ key, c });
-    const t = setTimeout(() => setBurst((b) => (b?.key === key ? null : b)), 2300);
-    return () => clearTimeout(t);
+    setTimeout(() => setBurst((b) => (b?.key === key ? null : b)), 2300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c]);
   return burst;

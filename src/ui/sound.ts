@@ -1,6 +1,8 @@
 // Sound effects, synthesised with the Web Audio API: no audio files to ship.
 // Every sound is a few oscillators and filtered noise bursts with envelopes.
 
+import { readStored, writeStored } from './storage';
+
 export type SoundName =
   | 'select'
   | 'move'
@@ -29,17 +31,13 @@ const MUTE_KEY = 'ukraine-wargame-muted';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1';
+let muted = readStored(MUTE_KEY) === '1';
 
 export const isMuted = () => muted;
 
 export function setMuted(m: boolean) {
   muted = m;
-  try {
-    localStorage.setItem(MUTE_KEY, m ? '1' : '0');
-  } catch {
-    // private mode: keep the setting for this session only
-  }
+  writeStored(MUTE_KEY, m ? '1' : '0');
 }
 
 function audio(): { ac: AudioContext; out: GainNode } | null {
