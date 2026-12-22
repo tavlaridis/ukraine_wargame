@@ -45,6 +45,10 @@ npm run dev      # open the printed localhost URL
   step spent costs an action tomorrow.
   The bar beside the date shows the hour as the day runs from dawn to
   dusk.
+- The eight Donbas objectives sit inside a **gold outline** on the map, each with
+  a gold-edged diamond and a name plate in the colour of the side holding it. The
+  same eight diamonds stay in the bar along the top, and the objectives box lists
+  the cities by name; hover one to find it on the map.
 - The map fills the screen. The day and date sit in the **top-left corner**;
   everything else floats over the map in boxes. On the left: the weather card
   (today's effects and tomorrow's odds), the turn box (initiative, actions,

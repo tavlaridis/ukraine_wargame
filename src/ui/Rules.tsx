@@ -468,7 +468,11 @@ function Key() {
       <ul>
         <li>Ring colour shows who holds a location: blue Ukraine, red Russia. Large rings are cities; a double ring is a major city.</li>
         <li>A dashed outer circle marks a supply source. ✈ marks an airfield.</li>
-        <li>★ Kyiv, ⚓ port, ◆ Donetsk/Luhansk objective.</li>
+        <li>★ Kyiv, ⚓ port.</li>
+        <li>
+          Gold outline and gold-edged diamonds: the eight Donetsk and Luhansk objectives. The diamond and name plate take the colour of the
+          side holding the city.
+        </li>
         <li>Hatched areas were held by Russia and its proxies before 24 February 2022 (Crimea and parts of the Donbas).</li>
       </ul>
       <p className="hint">Background geography: Natural Earth (public domain).</p>

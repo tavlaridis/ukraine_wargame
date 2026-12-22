@@ -4,6 +4,7 @@ import { GRAPH } from '../engine/graph';
 import type { GameState, Side, Unit } from '../engine/types';
 import { GAME_MAP } from '../data/map';
 import { COUNTER_H, COUNTER_W, Counter, SIDE_COLOURS, UnknownCounter } from './Counter';
+import { DONBAS_NODES, DonbasDiamond } from './Donbas';
 import { MapView, type ScreenPoint } from './MapView';
 
 interface Props {
@@ -190,6 +191,16 @@ export function Board({
           onMouseLeave={() => onHover(null)}
         >
           <Counter unit={unit} x={x} y={y} onMap={{ dx, dy }} animate selected={selectedUnits.includes(unit.id)} faded={unit.acted && unit.side === state.active} />
+        </g>
+      ))}
+      {/* Donbas objectives stay marked even under a stack: the diamond moves to the counter's left edge. */}
+      {DONBAS_NODES.map((n) => (
+        <g key={`donbas-${n.id}`} pointerEvents="none" transform={`translate(${n.x},${n.y})`}>
+          <g className="zoom-scaled">
+            <g transform={state.units.some((u) => u.node === n.id) ? `translate(${-COUNTER_W / 2 - 4},0)` : undefined}>
+              <DonbasDiamond holder={control[n.id]} />
+            </g>
+          </g>
         </g>
       ))}
       {moveCosts &&

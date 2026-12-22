@@ -46,7 +46,7 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          Russia must hold <b>every Donetsk and Luhansk objective</b> (◆ on the map) <b>and either</b> capture <b>Kyiv</b> (★) or take{' '}
+          Russia must hold <b>every Donetsk and Luhansk objective</b> (gold-edged ◆ inside the gold outline) <b>and either</b> capture <b>Kyiv</b> (★) or take{' '}
           <b>every port</b> (⚓) to cut Ukraine off from the sea.
         </p>
         <p>The objectives box on the left keeps count. Russia wins the moment both are true.</p>
