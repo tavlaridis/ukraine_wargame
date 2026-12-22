@@ -124,7 +124,7 @@ npm run dev      # open the printed localhost URL
 See [PLAN.md](PLAN.md) for the full design, the balance notes and the milestones,
 and [docs/balance-2026-12-19.md](docs/balance-2026-12-19.md) for the latest
 bot-vs-bot balance report. The target is for Russia to win a little under half
-of computer-vs-computer games. The computer's Russia is currently well above that
+of computer-vs-computer games. It currently wins about a third of them
 (see PLAN.md, 22 Dec 2026).
 
 ## Editing the map

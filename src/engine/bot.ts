@@ -9,10 +9,11 @@
 // after a week it turns to the coast.
 //
 // Ukraine: work out how much Russian strength threatens each city it holds,
-// keep enough defenders in the cities that matter (Kyiv above all, and always
-// at least one Donbas objective), feed reinforcements toward the worst gaps,
-// counterattack only to retake objectives or at good odds, and otherwise stay
-// put so its units dig in.
+// keep enough defenders in the cities that matter (Kyiv above all, with a full
+// stack, and always at least one Donbas objective), feed reinforcements toward
+// the worst gaps, counterattack to retake objectives and the roads into Kyiv or at good odds
+// (bringing up a unit and striking together with the troops already there), and
+// otherwise stay put so its units dig in.
 //
 // Both sides order every unit that can to dig in (a free order that moving
 // later cancels).
@@ -516,16 +517,55 @@ function ruThreat(state: GameState): Map<string, number> {
   return threat;
 }
 
+/** How many units Ukraine wants in Kyiv from the first day (a full stack). */
+const KYIV_GARRISON = 3;
+/** Defence points each unit short of that garrison counts as. */
+const KYIV_MISSING_UNIT = 10;
+
 const uaDefence = (units: Unit[], node: string) =>
   units.reduce((s, u) => s + strength(u.defence, u) * (u.dugIn ? 1.3 : 1), 0) * terrain(node);
+
+/** The sets of units that can attack together when `movers` arrive where `mates` are standing ready. */
+function strikeGroups(movers: string[], mates: string[]): string[][] {
+  const groups = [movers, ...mates.map((id) => [...movers, id])];
+  if (mates.length > 1) groups.push([...movers, ...mates]);
+  return groups;
+}
+
+/**
+ * Whether an attack out of Kyiv could cost Ukraine the city. Attackers that win
+ * move into the location they took, so sending everyone leaves Kyiv empty. That
+ * is only safe while no Russian unit can get there at once and Ukraine has an
+ * action left to fill it again.
+ */
+function abandonsKyiv(state: GameState, ids: string[], target: string, node: string): boolean {
+  if (!GRAPH.has(node, 'kyiv')) return false;
+  const going = new Set(ids);
+  if (unitsAt(state, node, 'UA').some((u) => !going.has(u.id))) return false;
+  if (state.actionsLeft.UA < 2) return true;
+  const after: GameState = {
+    ...state,
+    active: 'RU',
+    pending: null,
+    activation: null,
+    control: { ...state.control, [target]: 'UA' },
+    units: state.units.filter((u) => u.side === 'UA' || u.node !== target).map((u) => (going.has(u.id) ? { ...u, node: target } : u)),
+  };
+  return after.units.some(
+    (u) => u.side === 'RU' && !u.acted && (reachableNodes(after, [u.id]).has(node) || (u.type === 'airborne' && airdropTargets(after, u.id).includes(node))),
+  );
+}
 
 function botUkraine(state: GameState): Action {
   if (state.pending) {
     const movers = pendingMovers(state);
-    const scored = attackTargets(state, movers).map((t) => ({
-      score: uaAttackScore(state, movers, t, state.pending!.node, 0),
-      action: { type: 'attack', unitIds: movers, target: t } as Action,
-    }));
+    const mates = state.pending.unitIds.filter((id) => !movers.includes(id));
+    const scored = strikeGroups(movers, mates).flatMap((ids) =>
+      attackTargets(state, ids).map((t) => ({
+        score: uaAttackScore(state, ids, t, state.pending!.node, 0),
+        action: { type: 'attack', unitIds: ids, target: t } as Action,
+      })),
+    );
     const top = best(scored);
     return top && top.score > 1 ? top.action : { type: 'endActivation' };
   }
@@ -541,8 +581,10 @@ function botUkraine(state: GameState): Action {
     const t = threat.get(id)!;
     if (t <= 0) return 0;
     // Kyiv keeps a standing garrison even before the Russians arrive.
-    const want = Math.max(t * 1.1, GRAPH.has(id, 'kyiv') ? 14 : 0) * style.guard;
-    return Math.max(0, want - uaDefence(units, id));
+    const kyiv = GRAPH.has(id, 'kyiv');
+    const want = Math.max(t * 1.1, kyiv ? 14 : 0) * style.guard;
+    const missing = kyiv ? Math.max(0, KYIV_GARRISON - units.length) * KYIV_MISSING_UNIT : 0;
+    return Math.max(0, want - uaDefence(units, id)) + missing;
   };
   const need = new Map(ALL_NODES.map((id) => [id, deficit(id, garrison.get(id) ?? [])]));
   // Pull toward the worst shortfalls, fading with distance.
@@ -591,6 +633,16 @@ function botUkraine(state: GameState): Action {
         for (const n of path.slice(1)) if (state.control[n] === 'RU') score += uaValue(state, n) * 0.5;
         // An open field next to the Russians is a bad place to stand.
         if (!GRAPH.isCity(dest) && threat.get(dest)! > uaDefence(destUnits, dest) * 1.5) score -= 3;
+        // Come up and counterattack in one action, together with the troops already there.
+        if (supplied.has(dest)) {
+          let follow = 0;
+          const mates = (garrison.get(dest) ?? []).filter((u) => !u.acted).map((u) => u.id);
+          for (const nb of GRAPH.neighbours(dest)) {
+            if (!unitsAt(state, nb.id, 'RU').length) continue;
+            for (const g of strikeGroups(ids, mates)) follow = Math.max(follow, uaAttackScore(state, g, nb.id, dest, 0, dest));
+          }
+          score += follow;
+        }
         score -= leave;
         cands.push({ score, action: { type: 'move', unitIds: ids, to: dest } });
       }
@@ -611,9 +663,10 @@ function botUkraine(state: GameState): Action {
   return top && top.score > 1 ? top.action : { type: 'pass' };
 }
 
-function uaAttackScore(state: GameState, ids: string[], target: string, node: string, leaveCost: number): number {
-  const e = estimate(state, ids, target);
+function uaAttackScore(state: GameState, ids: string[], target: string, node: string, leaveCost: number, from?: string): number {
+  const e = estimate(state, ids, target, from);
   if (e.column < 3 + style.caution) return -99;
+  if (abandonsKyiv(state, ids, target, node)) return -99;
   // Retaking an objective is worth far more than killing steps.
   let stake = state.control[target] === 'RU' ? uaValue(state, target) * (GRAPH.has(target, 'donbas') || GRAPH.has(target, 'kyiv') ? 1 : 0.5) : 2;
   // Breaking a siege ring around Kyiv.
