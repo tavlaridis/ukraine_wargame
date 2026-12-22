@@ -3,16 +3,15 @@ import { EDGE_TYPES, GAME_MAP, NODE_TAGS, formatMap, parseMap, validateMap } fro
 import { REINFORCEMENTS, SETUP, TERRITORIAL_DEFENCE } from '../data/units';
 import type { GameMap, MapEdge, MapNode, NodeTag } from '../engine/types';
 import { downloadText, pickTextFile } from './files';
+import { dropOldDraft, openDraft, saveDraft } from './mapDraft';
 import { MapView } from './MapView';
 
 // Map editor: drag locations, edit names and tags, add and remove links, then
 // export map.json and commit it as src/data/map.json.
 
-const DRAFT_KEY = 'ukraine-wargame-map-draft';
-
 const TAG_HELP: Record<NodeTag, string> = {
   city: 'City (defence ×1.5)',
-  major_city: 'Major city (defence ×2, Ukrainian supply source)',
+  major_city: 'Major city (defence ×2, feeds its own garrison)',
   port: 'Port (coastline objective)',
   kyiv: 'Kyiv objective',
   donbas: 'Donetsk / Luhansk objective',
@@ -21,16 +20,6 @@ const TAG_HELP: Record<NodeTag, string> = {
   foreign: 'Russia / Belarus (closed to Ukraine)',
   airfield: 'Airfield',
 };
-
-function loadDraft(): GameMap {
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (raw) return parseMap(JSON.parse(raw));
-  } catch {
-    /* fall back to the built-in map */
-  }
-  return structuredClone(GAME_MAP);
-}
 
 /** Node ids the scenario places units on: removing or renaming them breaks the game. */
 const SCENARIO_NODES = new Set([...SETUP, ...REINFORCEMENTS].map((p) => p.node).concat(TERRITORIAL_DEFENCE.map((t) => t.node)));
@@ -44,7 +33,11 @@ const slug = (s: string) =>
     .replace(/^_|_$/g, '');
 
 export function Editor({ onExit }: { onExit: () => void }) {
-  const [map, setMap] = useState<GameMap>(loadDraft);
+  const [opened] = useState(openDraft);
+  const [map, setMap] = useState<GameMap>(opened.map);
+  /** A draft started from an older version of the built-in map. */
+  const [oldDraft, setOldDraft] = useState(opened.old);
+  const [draftKept, setDraftKept] = useState(true);
   const [selNode, setSelNode] = useState<string | null>(null);
   const [selEdge, setSelEdge] = useState<number | null>(null);
   const [linkMode, setLinkMode] = useState(false);
@@ -52,7 +45,7 @@ export function Editor({ onExit }: { onExit: () => void }) {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(map));
+    setDraftKept(saveDraft(map));
   }, [map]);
 
   const problems = useMemo(() => {
@@ -183,7 +176,37 @@ export function Editor({ onExit }: { onExit: () => void }) {
           </div>
         </header>
 
+        {!draftKept && <p className="notice">This browser is not letting the editor keep a draft. Download the map before you leave.</p>}
         {message && <p className="notice">{message}</p>}
+        {oldDraft && (
+          <section className="selection">
+            <h3>Older draft</h3>
+            <p className="hint">
+              You have a draft that may be based on an older version of the game's map ({oldDraft.nodes.length} locations; the map now has{' '}
+              {GAME_MAP.nodes.length}). Exporting it would undo changes made to the map since.
+            </p>
+            <div className="buttons wrap">
+              <button
+                onClick={() => {
+                  setMap(oldDraft);
+                  setSelNode(null);
+                  setSelEdge(null);
+                  setMessage('Older draft opened.');
+                }}
+              >
+                Open it
+              </button>
+              <button
+                onClick={() => {
+                  dropOldDraft();
+                  setOldDraft(null);
+                }}
+              >
+                Delete it
+              </button>
+            </div>
+          </section>
+        )}
 
         {node && (
           <section className="selection">

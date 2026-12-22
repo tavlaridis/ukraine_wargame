@@ -1,5 +1,5 @@
 // The rules engine: state in, action in, new state out. No UI code here.
-import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUnit } from '../data/units';
+import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUnit, type Reinforcement, type UnitTemplate } from '../data/units';
 import { GRAPH } from './graph';
 import { decide, eventColumnShift, fireDawnEvents, noAirSupport } from './events';
 import { nextRandom, rollD6 } from './rng';
@@ -84,6 +84,7 @@ export function newGame(seed = Date.now() % 2147483647, options: GameOptions = D
     lastCombat: null,
     stats: emptyStats(),
     tdSpawned: 0,
+    tdWaiting: [],
     nextUnitNumber: units.length + 1,
     winner: null,
     winReason: null,
@@ -108,7 +109,6 @@ function sideLog(state: GameState, side: Side, node: string, text: string, kind:
   log(state, text, seen ? { kind } : { kind, hiddenFrom: other(side) });
 }
 
-/** The war diary as one side may read it. */
 /**
  * Time of day, in hours (6 = dawn, 18 = dusk), driven by the actions spent so far
  * today by both sides. Dawn is 06:00; the last action of the day brings dusk at 18:00.
@@ -125,6 +125,7 @@ export function timeOfDay(state: GameState): number {
 export const DAWN_HOUR = 6;
 export const DUSK_HOUR = 18;
 
+/** The war diary as one side may read it. */
 export function logFor(state: GameState, viewer: Side | null): LogEntry[] {
   return viewer
     ? state.log.filter((e) => e.hiddenFrom !== viewer && (!e.onlyFor || e.onlyFor === viewer))
@@ -474,13 +475,17 @@ export function reachableNodes(state: GameState, unitIds: string[]): Map<string,
   return new Map([...movePlans(state, unitIds)].map(([id, plan]) => [id, plan.path]));
 }
 
-/** Enemy-occupied nodes adjacent to the given units' node. */
+/**
+ * Enemy-occupied nodes adjacent to the given units' node. Russia, Belarus and
+ * Crimea are closed to Ukraine, for attacks as for moves: a win would carry its
+ * units across the border.
+ */
 export function attackTargets(state: GameState, unitIds: string[]): string[] {
   if (unitIds.length === 0) return [];
   const u = getUnit(state, unitIds[0]);
   return GRAPH.neighbours(u.node)
     .map((n) => n.id)
-    .filter((id) => enemyAt(state, id, u.side));
+    .filter((id) => enemyAt(state, id, u.side) && !(u.side === 'UA' && GRAPH.has(id, 'foreign')));
 }
 
 export function airdropTargets(state: GameState, unitId: string): string[] {
@@ -899,7 +904,7 @@ function assertOk(err: string | null) {
  */
 function offerFollowUpAttack(state: GameState, unitIds: string[], node: string) {
   const supplied = suppliedNodes(state, state.active);
-  if (adjacentToEnemy(state, node, state.active) && supplied.has(node)) {
+  if (attackTargets(state, unitIds).length > 0 && supplied.has(node)) {
     const joiners = unitsAt(state, node, state.active)
       .filter((u) => !u.acted && !unitIds.includes(u.id))
       .map((u) => u.id);
@@ -929,7 +934,11 @@ function d6(state: GameState): number {
   return r.value;
 }
 
-/** Remove steps, spread over the stack, biggest unit first. Returns units destroyed. */
+/**
+ * Remove steps, spread over the stack, biggest unit first. Returns units destroyed.
+ * Pass `record` for losses in battle, which both sides see. Without it (supply,
+ * events) the diary names a destroyed unit only to a side that can see it.
+ */
 export function inflictLosses(state: GameState, units: Unit[], steps: number, record?: CombatStep[]): number {
   let destroyed = 0;
   for (let i = 0; i < steps; i++) {
@@ -951,7 +960,9 @@ export function inflictLosses(state: GameState, units: Unit[], steps: number, re
   for (const u of units) {
     if (u.steps <= 0 && state.units.includes(u)) {
       destroyed++;
-      log(state, `${u.name} is destroyed.`);
+      const text = `${u.name} is destroyed.`;
+      if (record) log(state, text);
+      else sideLog(state, u.side, u.node, text);
       if (u.side === 'RU') state.stats.ruUnitsLost++;
       else state.stats.uaUnitsLost++;
     }
@@ -1028,6 +1039,7 @@ function pursue(state: GameState, units: Unit[], from: string): Unit[] {
     { kind: 'combat' },
   );
   inflictLosses(state, units, hits, steps);
+  const lost = stepsLost(steps, side);
   const survivors = units.filter((u) => state.units.includes(u));
   steps.push({
     kind: 'note',
@@ -1047,7 +1059,7 @@ function pursue(state: GameState, units: Unit[], from: string): Unit[] {
     defence: round1(pursuers.reduce((s, id) => s + strengthAt(state, id, enemy), 0)),
     column: `${PURSUIT_HIT_ROLL}+`,
     roll: Math.max(...rolls),
-    attackerLosses: hits,
+    attackerLosses: lost,
     defenderLosses: 0,
     retreated: false,
     captured: false,
@@ -1059,6 +1071,9 @@ function pursue(state: GameState, units: Unit[], from: string): Unit[] {
   };
   return survivors;
 }
+
+/** Steps a side really lost in a battle: a table result can ask for more than its units had left. */
+const stepsLost = (steps: CombatStep[], side: Side) => steps.filter((s) => s.kind === 'loss' && s.side === side).length;
 
 const strengthAt = (state: GameState, node: string, side: Side) =>
   unitsAt(state, node, side).reduce((s, u) => s + strength(u.attack, u), 0);
@@ -1132,6 +1147,8 @@ function resolveCombat(state: GameState, unitIds: string[], target: string, push
   }
 
   if (side === 'RU' && !captured && !retreated) state.stats.ruFailedAttacks++;
+  const attackerLosses = stepsLost(steps, side);
+  const defenderLosses = stepsLost(steps, other(side));
 
   const report: CombatReport = {
     kind: 'attack',
@@ -1142,8 +1159,8 @@ function resolveCombat(state: GameState, unitIds: string[], target: string, push
     defence: preview.defence,
     column: preview.columnLabel,
     roll,
-    attackerLosses: aLoss,
-    defenderLosses: dLoss,
+    attackerLosses,
+    defenderLosses,
     retreated,
     captured,
     modifiers: preview.modifiers,
@@ -1156,7 +1173,7 @@ function resolveCombat(state: GameState, unitIds: string[], target: string, push
   log(
     state,
     `${sideName(side)} attacks ${GRAPH.node(target).name}: ${preview.attack} vs ${preview.defence}, ` +
-      `column ${preview.columnLabel}, roll ${roll}. Attacker −${aLoss}, defender −${dLoss}` +
+      `column ${preview.columnLabel}, roll ${roll}. Attacker −${attackerLosses}, defender −${defenderLosses}` +
       `${captured ? ', position taken' : retreated ? ', defender retreats' : ''}.`,
     { kind: 'combat' },
   );
@@ -1275,17 +1292,10 @@ function dawn(state: GameState) {
     u.movedToday = false;
   }
 
-  // Scheduled reinforcements. If the planned arrival point is lost or full,
-  // the unit enters at the nearest open depot of its side instead.
-  for (const r of REINFORCEMENTS.filter((x) => x.day === state.day)) {
-    const node = arrivalNode(state, r.side, r.node);
-    if (node) {
-      state.units.push(makeUnit(`u${state.nextUnitNumber++}`, { ...r, node }));
-      sideLog(state, r.side, node, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(node).name}.`);
-    } else {
-      log(state, `${r.unit.name} cannot arrive: every entry point is blocked.`);
-    }
-  }
+  placeReinforcements(state, state.day, (r, node) => {
+    if (node) sideLog(state, r.side, node, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(node).name}.`);
+    else log(state, `${r.unit.name} cannot arrive: every entry point is blocked.`);
+  });
 
   // Territorial Defence mobilisation.
   const td = spawnTerritorial(state);
@@ -1295,29 +1305,71 @@ function dawn(state: GameState) {
   fireDawnEvents(state);
 }
 
-/** Index of the Territorial Defence brigade that would form now: the first listed city Ukraine holds with room. */
-export function nextTerritorialIndex(state: GameState): number | null {
-  for (let i = state.tdSpawned; i < TERRITORIAL_DEFENCE.length; i++) {
-    const td = TERRITORIAL_DEFENCE[i];
-    if (state.control[td.node] === 'UA' && unitsAt(state, td.node, 'UA').length < STACK_LIMIT && !enemyAt(state, td.node, 'UA')) return i;
+/**
+ * Scheduled reinforcements of one day. If the planned arrival point is lost or
+ * full, the unit enters at the nearest open depot of its side instead.
+ */
+function placeReinforcements(state: GameState, day: number, onPlaced: (r: Reinforcement, node: string | null) => void) {
+  for (const r of REINFORCEMENTS.filter((x) => x.day === day)) {
+    const node = arrivalNode(state, r.side, r.node);
+    if (node) state.units.push(makeUnit(`u${state.nextUnitNumber++}`, { ...r, node }));
+    onPlaced(r, node);
   }
+}
+
+/** A formation expected at the next dawn, and where it will enter as things stand. */
+export interface ExpectedArrival {
+  side: Side;
+  node: string;
+  unit: UnitTemplate;
+  /** The Territorial Defence brigade of the day, not a scheduled formation. */
+  territorial?: boolean;
+}
+
+/**
+ * Who arrives at the next dawn, and where, if nothing changes before then. Runs
+ * the same steps as dawn itself on a copy, so full and lost cities count.
+ */
+export function expectedArrivals(state: GameState): ExpectedArrival[] {
+  if (state.day >= LAST_DAY) return [];
+  const copy: GameState = { ...state, units: [...state.units] };
+  const out: ExpectedArrival[] = [];
+  placeReinforcements(copy, state.day + 1, (r, node) => {
+    if (node) out.push({ side: r.side, node, unit: r.unit });
+  });
+  const td = spawnTerritorial(copy);
+  if (td) out.push({ side: 'UA', node: td.node, unit: td.unit, territorial: true });
+  return out;
+}
+
+/**
+ * Index of the Territorial Defence brigade that would form now: first any that
+ * are still waiting for room in their city, then the next listed one whose city
+ * Ukraine holds with room.
+ */
+export function nextTerritorialIndex(state: GameState): number | null {
+  const open = (i: number) => canPlace(state, TERRITORIAL_DEFENCE[i].node, 'UA');
+  const waiting = (state.tdWaiting ?? []).find(open);
+  if (waiting !== undefined) return waiting;
+  for (let i = state.tdSpawned; i < TERRITORIAL_DEFENCE.length; i++) if (open(i)) return i;
   return null;
 }
 
-/** The next Territorial Defence brigade forms in the first listed city Ukraine holds with room. */
-export function spawnTerritorial(state: GameState): { name: string; node: string } | null {
+/**
+ * The next Territorial Defence brigade forms. Brigades passed over because their
+ * city is full wait their turn; those whose city has fallen are lost.
+ */
+export function spawnTerritorial(state: GameState): { name: string; node: string; unit: UnitTemplate } | null {
   const i = nextTerritorialIndex(state);
   if (i === null) return null;
   const td = TERRITORIAL_DEFENCE[i];
-  state.units.push(
-    makeUnit(`u${state.nextUnitNumber++}`, {
-      side: 'UA',
-      node: td.node,
-      unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS },
-    }),
-  );
-  state.tdSpawned = i + 1;
-  return { name: td.name, node: td.node };
+  const unit: UnitTemplate = { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS };
+  state.units.push(makeUnit(`u${state.nextUnitNumber++}`, { side: 'UA', node: td.node, unit }));
+  const waiting = (state.tdWaiting ?? []).filter((w) => w !== i);
+  for (let k = state.tdSpawned; k < i; k++) if (state.control[TERRITORIAL_DEFENCE[k].node] === 'UA') waiting.push(k);
+  state.tdWaiting = waiting;
+  state.tdSpawned = Math.max(state.tdSpawned, i + 1);
+  return { name: td.name, node: td.node, unit };
 }
 
 const canPlace = (state: GameState, node: string, side: Side) =>

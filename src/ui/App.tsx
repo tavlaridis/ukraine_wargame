@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   airdropTargets,
   applyAction,
@@ -6,15 +6,12 @@ import {
   canActivate,
   canDigIn,
   demolishTargets,
-  fmtInit,
   initiativeHeld,
-  logFor,
   newGame,
   objectiveStatus,
   other,
   previewCombat,
   pursuersOf,
-  edgeLabel,
   movePlans,
   type MovePlan,
   repairTargets,
@@ -25,20 +22,27 @@ import {
   visibleNodes,
 } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { CRT, DATES, DIG_IN_DAYS, DUG_IN_MOVE_PENALTY, INITIATIVE_PUSH_COLUMNS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { DATES, DIG_IN_DAYS, DUG_IN_MOVE_PENALTY, INITIATIVE_PUSH_COLUMNS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
-import type { Action, CombatReport, Difficulty, GameOptions, GameState, Side, Unit } from '../engine/types';
+import type { Action, CombatReport, GameOptions, GameState, Side } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
 import { BattleScreen } from './BattleScreen';
 import { ActiveEffects, EventPopup } from './EventPopup';
 import { Board } from './Board';
 import type { ScreenPoint } from './MapView';
-import { BadgeIcon, COUNTER_H, COUNTER_W, Counter, HP_BAR_H, SIDE_COLOURS, TypeSymbol } from './Counter';
+import { COUNTER_H, COUNTER_W, Counter, HP_BAR_H, SIDE_COLOURS } from './Counter';
 
 /** How much larger than on the map the unit cards in the hover tooltip are drawn. */
 const CARD_SCALE = 1.7;
 import { Editor } from './Editor';
+import { SAVE_KEY } from './ErrorScreen';
+import { FloatBox } from './FloatBox';
+import { InitiativeTrack, MovePlanTip, Objective, OutcomeRow } from './GameInfo';
+import { DIFFICULTY_LABEL, SetupDialog } from './SetupDialog';
+import { UnitRow } from './UnitRow';
+import { WarDiary } from './WarDiary';
+import { readStored, writeStored } from './storage';
 import { EndReport } from './EndReport';
 import { ReinforcementTicker } from './ReinforcementTicker';
 import { TimeBar } from './TimeBar';
@@ -49,14 +53,7 @@ import { Rules } from './Rules';
 import { isMuted, play, setMuted } from './sound';
 import { Tutorial, TUTORIAL_SEED } from './Tutorial';
 
-const SAVE_KEY = 'ukraine-wargame-save-v2';
 const SEEN_KEY = 'ukraine-wargame-welcomed';
-
-const DIFFICULTY_LABEL: Record<Difficulty, string> = {
-  easy: 'Easy: the computer plays loosely and gets one action a day fewer',
-  normal: 'Normal: the balanced game',
-  hard: 'Hard: the computer plays its best and gets one extra action a day',
-};
 
 /** Sound effects for what just happened. Under fog, the computer's unseen moves stay silent. */
 function soundsFor(before: GameState, action: Action, next: GameState) {
@@ -91,7 +88,7 @@ function soundsFor(before: GameState, action: Action, next: GameState) {
 
 function loadSaved(): GameState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = readStored(SAVE_KEY);
     return raw ? deserialiseGame(raw) : null;
   } catch {
     // An autosave from an older map or version: start a fresh game.
@@ -104,16 +101,6 @@ export function App() {
   if (mode === 'editor') return <Editor onExit={() => setMode('game')} />;
   return <Game openEditor={() => setMode('editor')} />;
 }
-
-const TYPE_LABEL: Record<Unit['type'], string> = {
-  armour: 'Armour',
-  mech: 'Mechanised',
-  motor: 'Motor rifle / motorised',
-  airborne: 'Airborne / air assault',
-  marines: 'Marines',
-  territorial: 'Territorial Defence',
-  guard: 'National Guard',
-};
 
 function Game({ openEditor }: { openEditor: () => void }) {
   const [state, setState] = useState<GameState>(() => loadSaved() ?? newGame());
@@ -147,12 +134,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [muted, setMutedState] = useState(isMuted());
   const [tutorial, setTutorial] = useState(false);
   // The new-game dialog; 'welcome' is the first visit, which also offers the tutorial.
-  const [setup, setSetup] = useState<'welcome' | 'new' | null>(() => {
-    try {
-      return localStorage.getItem(SEEN_KEY) ? null : 'welcome';
-    } catch {
-      return null;
-    }
+  const [setup, setSetup] = useState<'welcome' | 'new' | 'tutorial' | null>(() => {
+    return readStored(SEEN_KEY) ? null : 'welcome';
   });
   const [dayBanner, setDayBanner] = useState<number | null>(null);
   // Events already shown as popups (an index into state.events). A loaded game
@@ -177,11 +160,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
   }, [state.day, state.winner, state.options.cpu]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(SAVE_KEY, serialiseGame(state));
-    } catch {
-      // Storage full or blocked (private browsing): play on without the autosave.
-    }
+    writeStored(SAVE_KEY, serialiseGame(state));
   }, [state]);
 
   function saveToFile() {
@@ -205,6 +184,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setError(null);
       setDropMode(false);
       setRetreatMode(false);
+      setPushArmed(false);
       setHandoff(loaded.winner || loaded.options.cpu ? null : loaded.active);
       setNotice(`Loaded: day ${loaded.day}, ${sideName(loaded.active)} to act.`);
     } catch (e) {
@@ -289,18 +269,24 @@ function Game({ openEditor }: { openEditor: () => void }) {
         setSelected([]);
         setSelectedNode(null);
       }
-      if (!next.winner && next.day !== before.day && !next.options.cpu) setHandoff(next.active);
+      // Two players: hand the screen over at each dawn, and under fog every time the turn changes hands.
+      if (!next.winner && !next.options.cpu && (next.day !== before.day || (next.options.fog && next.active !== before.active))) setHandoff(next.active);
     } catch (e) {
       setError((e as Error).message);
       play('error');
     }
   }
 
+  /** Two players on one screen with fog: neither may see the map while the other plays. */
+  const hotSeatFog = !cpu && state.options.fog;
+
   const undo = useCallback(() => {
     const top = undoStack[undoStack.length - 1];
     if (!top) return;
     setUndoStack(undoStack.slice(0, -1));
     setState(top.state);
+    // Taking a move back from the hand-over screen returns to the same player; after that, the screen changes hands again.
+    setHandoff((h) => (h || !hotSeatFog || top.state.active === state.active ? null : top.state.active));
     setError(null);
     setDropMode(false);
     setRetreatMode(false);
@@ -315,7 +301,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setSelectedNode(null);
     }
     setNotice(`Undone: ${top.label}.`);
-  }, [undoStack]);
+  }, [undoStack, hotSeatFog, state.active]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -405,12 +391,9 @@ function Game({ openEditor }: { openEditor: () => void }) {
   }
 
   function startGame(options: GameOptions, seed?: number) {
-    try {
-      localStorage.setItem(SEEN_KEY, '1');
-    } catch {
-      // ignore
-    }
+    writeStored(SEEN_KEY, '1');
     setSetup(null);
+    setPushArmed(false);
     const fresh = newGame(seed, options);
     lastDay.current = fresh.day;
     setState(fresh);
@@ -554,7 +537,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       <nav className="float-box menu-box" aria-label="Game menu">
         <button onClick={() => setShowRules(true)}>Rules & units</button>
         <button onClick={() => setSetup('new')}>New game</button>
-        <button onClick={startTutorial}>Tutorial</button>
+        <button onClick={() => (state.history.length && !state.winner ? setSetup('tutorial') : startTutorial())}>Tutorial</button>
         <button onClick={saveToFile} title="Save this game to a file">Save</button>
         <button onClick={loadFromFile} title="Load a game from a file">Load</button>
         <button onClick={openEditor} title="Map editor: move locations and roads, export map.json">
@@ -937,6 +920,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           viewer={viewer}
         />
       )}
+      {handoff && !state.winner && hotSeatFog && <div className="curtain" />}
       {handoff && !state.winner && !battle && (
         <div className="overlay" onClick={() => setHandoff(null)}>
           <div className="handoff" style={{ background: SIDE_COLOURS[handoff].fill, color: SIDE_COLOURS[handoff].text }}>
@@ -944,6 +928,16 @@ function Game({ openEditor }: { openEditor: () => void }) {
             <h2>{sideName(handoff)} to act</h2>
             <p>{state.actionsLeft[handoff]} actions left today</p>
             <button>Continue</button>
+            {hotSeatFog && top && top.side !== handoff && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  undo();
+                }}
+              >
+                Undo {top.label}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -962,7 +956,21 @@ function Game({ openEditor }: { openEditor: () => void }) {
         />
       )}
       {showRules && <Rules onClose={() => setShowRules(false)} />}
-      {setup && (
+      {setup === 'tutorial' && (
+        <div className="overlay">
+          <div className="welcome" role="dialog" aria-label="Start the tutorial">
+            <h2>Tutorial</h2>
+            <p>The tutorial starts a new game. This abandons the game in progress; use Save first if you want to come back to it.</p>
+            <div className="buttons">
+              <button className="primary" autoFocus onClick={() => setSetup(null)}>
+                Keep playing
+              </button>
+              <button onClick={startTutorial}>Start the tutorial</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {setup && setup !== 'tutorial' && (
         <SetupDialog
           welcome={setup === 'welcome'}
           initial={state.options}
@@ -972,65 +980,12 @@ function Game({ openEditor }: { openEditor: () => void }) {
           }}
           onTutorial={startTutorial}
           onCancel={() => {
-            try {
-              localStorage.setItem(SEEN_KEY, '1');
-            } catch {
-              // ignore
-            }
+            writeStored(SEEN_KEY, '1');
             setSetup(null);
           }}
         />
       )}
     </div>
-  );
-}
-
-/**
- * A box floating over the map. The small round button on its corner folds it
- * away (to its title, or to `collapsed` when given); the choice is remembered.
- */
-function FloatBox({
-  id,
-  title,
-  className = '',
-  collapsed,
-  children,
-}: {
-  id: string;
-  title?: string;
-  className?: string;
-  collapsed?: ReactNode;
-  children: ReactNode;
-}) {
-  const key = `ukraine-wargame:float:${id}`;
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(key) !== 'closed';
-    } catch {
-      return true;
-    }
-  });
-  const toggle = () =>
-    setOpen((o) => {
-      try {
-        localStorage.setItem(key, o ? 'closed' : 'open');
-      } catch {
-        // ignore
-      }
-      return !o;
-    });
-  return (
-    <section className={`float-box ${className} ${open ? '' : 'folded'}`}>
-      <button className="float-toggle" onClick={toggle} title={open ? 'Fold away' : 'Open'} aria-label={open ? `Fold ${title ?? id}` : `Open ${title ?? id}`}>
-        {open ? '−' : '+'}
-      </button>
-      {title && (
-        <h3 className="float-head" onClick={open ? undefined : toggle}>
-          {title}
-        </h3>
-      )}
-      {open ? children : collapsed && <div className="float-folded" onClick={toggle}>{collapsed}</div>}
-    </section>
   );
 }
 
@@ -1041,284 +996,4 @@ function firstUnshown(state: GameState): number {
     for (let i = events.length - 1; i >= 0; i--) if (events[i].id === state.decision.eventId) return i;
   }
   return events.length;
-}
-
-/** Choose sides, difficulty and fog for a new game. On the first visit it also offers the tutorial. */
-function SetupDialog({
-  welcome,
-  initial,
-  onStart,
-  onTutorial,
-  onCancel,
-}: {
-  welcome: boolean;
-  initial: GameOptions;
-  onStart: (o: GameOptions) => void;
-  onTutorial: () => void;
-  onCancel: () => void;
-}) {
-  const [cpu, setCpu] = useState<Side | null>(initial.cpu);
-  const [difficulty, setDifficulty] = useState<Difficulty>(initial.difficulty ?? 'normal');
-  const [fog, setFog] = useState(initial.fog);
-  const [events, setEvents] = useState(initial.events !== false);
-  return (
-    <div className="overlay">
-      <div className="welcome" role="dialog" aria-label="New game">
-        <h2>{welcome ? 'Fourteen Days' : 'New game'}</h2>
-        {welcome ? (
-          <p>
-            Ukraine, 24 February 2022. Russia has fourteen days to take Kyiv or the whole coast, and the Donbas. Ukraine wins by holding on.
-            New to the game? The tutorial walks you through your first moves.
-          </p>
-        ) : (
-          <p>This abandons the game in progress.</p>
-        )}
-        <div className="setup">
-          <label>
-            Players
-            <select value={cpu ?? 'none'} onChange={(e) => setCpu(e.target.value === 'none' ? null : (e.target.value as Side))}>
-              <option value="UA">You play Russia vs the computer</option>
-              <option value="RU">You play Ukraine vs the computer</option>
-              <option value="none">Two players, one screen</option>
-            </select>
-          </label>
-          {cpu && (
-            <label title={DIFFICULTY_LABEL[difficulty]}>
-              Computer
-              <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as Difficulty)}>
-                <option value="easy">Easy</option>
-                <option value="normal">Normal</option>
-                <option value="hard">Hard</option>
-              </select>
-            </label>
-          )}
-          {cpu && <div className="difficulty">{DIFFICULTY_LABEL[difficulty]}</div>}
-          <label className="check">
-            <input type="checkbox" checked={fog} onChange={(e) => setFog(e.target.checked)} /> Fog of war
-          </label>
-          <label className="check" title="Historical moments and the fortunes of war pop up at dawn and sway the battle.">
-            <input type="checkbox" checked={events} onChange={(e) => setEvents(e.target.checked)} /> Historical and random events
-          </label>
-        </div>
-        <div className="buttons">
-          {welcome && <button onClick={onTutorial}>Play the tutorial</button>}
-          <button className="primary" onClick={() => onStart({ fog, cpu, difficulty, events })}>
-            {welcome ? 'Start a game' : 'Start'}
-          </button>
-          <button onClick={onCancel}>{welcome ? 'Close' : 'Cancel'}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** The six possible results of an attack at this odds column, one per die roll. */
-function OutcomeRow({ column }: { column: number }) {
-  return (
-    <table className="outcomes">
-      <tbody>
-        <tr>
-          {CRT[column].map((_, i) => (
-            <th key={i}>{i + 1}</th>
-          ))}
-        </tr>
-        <tr>
-          {CRT[column].map(([a, d, r], i) => (
-            <td key={i} title={`Attacker loses ${a}, defender loses ${d}${r ? ', defender retreats' : ''}`}>
-              {a}/{d}
-              {r ? 'R' : ''}
-            </td>
-          ))}
-        </tr>
-      </tbody>
-    </table>
-  );
-}
-
-/** The turn log, grouped by day, newest first. Under fog it shows only what the viewer saw. */
-function WarDiary({ state, viewer }: { state: GameState; viewer: Side | null }) {
-  const [filter, setFilter] = useState<'all' | 'combat'>('all');
-  // Days the reader has opened or closed by hand; today is open by default.
-  const [toggled, setToggled] = useState<Set<number>>(new Set());
-  const entries = logFor(state, viewer).filter((e) => filter === 'all' || e.kind === 'combat' || e.kind === 'day');
-  const days = [...new Set(entries.map((e) => e.day))].sort((a, b) => b - a);
-  const isOpen = (d: number) => (d === state.day) !== toggled.has(d);
-  const toggle = (d: number) =>
-    setToggled((t) => {
-      const n = new Set(t);
-      if (n.has(d)) n.delete(d);
-      else n.add(d);
-      return n;
-    });
-  return (
-    <div className="diary">
-      <h3>
-        War diary{' '}
-        <span className="log-filter">
-          <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
-            All
-          </button>
-          <button className={filter === 'combat' ? 'on' : ''} onClick={() => setFilter('combat')}>
-            Combat
-          </button>
-        </span>
-      </h3>
-      <div className="diary-days">
-      {days.map((d) => (
-        <div key={d} className="diary-day">
-          <div className="diary-head" onClick={() => toggle(d)}>
-            {isOpen(d) ? '▾' : '▸'} Day {d} · {DATES[d - 1]}
-          </div>
-          {isOpen(d) && (
-          <ol>
-            {entries
-              .map((e, i) => ({ e, i }))
-              .filter(({ e }) => e.day === d && !(e.kind === 'day' && e.text.startsWith('—')))
-              .reverse()
-              .map(({ e, i }) => (
-                <li key={i} className={e.kind ?? ''}>
-                  {e.text}
-                </li>
-              ))}
-          </ol>
-          )}
-        </div>
-      ))}
-      </div>
-    </div>
-  );
-}
-
-function Objective({ label, held, total, required }: { label: string; held: number; total: number; required?: boolean }) {
-  const done = held === total;
-  return (
-    <div className={`objective ${done ? 'done' : ''}`}>
-      <span>
-        {required ? '■ ' : '□ '}
-        {label}
-      </span>
-      <span>
-        {held}/{total}
-      </span>
-    </div>
-  );
-}
-
-function InitiativeTrack({ value }: { value: number }) {
-  const cells = [-3, -2, -1, 0, 1, 2, 3];
-  return (
-    <div className="init">
-      <div className="init-label">Initiative: {fmtInit(value)}</div>
-      <div className="init-track">
-        {cells.map((c) => (
-          <div
-            key={c}
-            className={`cell ${c === value ? 'on' : ''}`}
-            style={c === value ? { background: c > 0 ? SIDE_COLOURS.RU.fill : c < 0 ? SIDE_COLOURS.UA.fill : '#666' } : undefined}
-          >
-            {c === 0 ? '0' : Math.abs(c)}
-          </div>
-        ))}
-      </div>
-      <div className="init-ends">
-        <span>Ukraine</span>
-        <span>Russia</span>
-      </div>
-    </div>
-  );
-}
-
-function UnitRow({
-  unit,
-  checked,
-  selectable,
-  inSupply,
-  encircled,
-  onToggle,
-}: {
-  unit: Unit;
-  checked: boolean;
-  selectable: boolean;
-  inSupply: boolean;
-  encircled: boolean;
-  onToggle: () => void;
-}) {
-  const c = SIDE_COLOURS[unit.side];
-  const tags = [
-    unit.acted && 'acted',
-    unit.tired && 'tired',
-    unit.dugIn && 'dug in',
-    !inSupply ? 'OUT OF SUPPLY' : encircled && 'ENCIRCLED',
-  ].filter(Boolean);
-  return (
-    <li className={`unit-row ${selectable ? '' : 'disabled'}`} onClick={selectable ? onToggle : undefined}>
-      {selectable && <input type="checkbox" checked={checked} readOnly />}
-      <svg width={46} height={22}>
-        <rect width={46} height={22} rx={3} fill={c.fill} />
-        <BadgeIcon badge={unit.badge} x={3} y={3} s={16} />
-        <TypeSymbol unit={unit} x={22} y={5} w={20} h={12} stroke={c.text} />
-      </svg>
-      <div className="unit-info">
-        <div className="unit-name">{unit.name}</div>
-        <div className="unit-stats">
-          {TYPE_LABEL[unit.type]}
-          {tags.length > 0 && <span className="tags"> · {tags.join(', ')}</span>}
-        </div>
-        <div className="unit-stats unit-adm">
-          Att {unit.attack} · Def {unit.defence} · MP {unit.mp}
-        </div>
-      </div>
-      <HpCounter steps={unit.steps} max={unit.maxSteps} />
-    </li>
-  );
-}
-
-/** Remaining strength steps (hit points): filled boxes left, hollow boxes lost. */
-function HpCounter({ steps, max }: { steps: number; max: number }) {
-  const level = steps / max > 0.6 ? 'full' : steps / max > 0.3 ? 'worn' : 'low';
-  return (
-    <div className={`hp ${level}`} title={`Strength: ${steps} of ${max} steps. Each loss in combat removes one; at 0 the unit is destroyed.`}>
-      <span className="hp-label">HP</span>
-      <span className="hp-pips">
-        {Array.from({ length: max }, (_, i) => (
-          <span key={i} className={i < steps ? 'on' : ''} />
-        ))}
-      </span>
-      <span className="hp-num">
-        {steps}/{max}
-      </span>
-    </div>
-  );
-}
-
-/** Route, road-by-road costs and warnings for moving to a hovered location. */
-function MovePlanTip({ plan, pursuitDice, weather }: { plan: MovePlan; pursuitDice: number; weather: GameState['weather'] }) {
-  return (
-    <div className="move-plan">
-      <div className="total">
-        Move here: {plan.cost} of {plan.mp} MP
-      </div>
-      {plan.dugInPenalty && <div className="move-stop">Leaving the trenches: −{plan.dugInPenalty} MP</div>}
-      {plan.legs.map((leg) => (
-        <div key={leg.to} className="move-leg">
-          <span>
-            {edgeLabel(leg.type)} to {GRAPH.node(leg.to).name}
-            {leg.notes.length > 0 && <span className="why"> ({leg.notes.join(', ')})</span>}
-          </span>
-          <b>{leg.cost}</b>
-        </div>
-      ))}
-      {(weather === 'rain' || weather === 'mud') && (
-        <div className="move-stop">
-          {WEATHER_INFO[weather].label}: {WEATHER_INFO[weather].note.replace(/ ?Off-highway attacks.*$|; off-highway attacks.*$/, '.').replace(/\.\.$/, '.')}
-        </div>
-      )}
-      {plan.stop && <div className="move-stop">{plan.stop}</div>}
-      {pursuitDice > 0 && (
-        <div className="move-warn">
-          Leaving contact: {pursuitDice} free {pursuitDice === 1 ? 'shot' : 'shots'} at {PURSUIT_HIT_ROLL}+
-        </div>
-      )}
-    </div>
-  );
 }

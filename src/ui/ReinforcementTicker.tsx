@@ -1,16 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { GRAPH } from '../engine/graph';
 import { DATES, LAST_DAY } from '../engine/rules';
-import { makeUnit, REINFORCEMENTS, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, type Reinforcement } from '../data/units';
-import { nextTerritorialIndex } from '../engine/game';
+import { makeUnit, REINFORCEMENTS } from '../data/units';
+import { expectedArrivals, type ExpectedArrival } from '../engine/game';
 import type { GameState } from '../engine/types';
 import { BadgeIcon, SIDE_COLOURS, TypeSymbol } from './Counter';
-
-/** Scheduled formations arriving at the next dawn. */
-export function arrivalsTomorrow(day: number): Reinforcement[] {
-  if (day >= LAST_DAY) return [];
-  return REINFORCEMENTS.filter((r) => r.day === day + 1);
-}
 
 /** The first day after `day` with a scheduled arrival, if any. */
 function nextArrivalDay(day: number): number | null {
@@ -21,7 +15,8 @@ function nextArrivalDay(day: number): number | null {
 /**
  * Tomorrow's full reinforcement schedule, in a panel along the bottom of the map.
  * Every arrival is listed at once, grouped by arrival point in one tidy row of tiles,
- * including the Territorial Defence brigade expected to form at dawn.
+ * including the Territorial Defence brigade expected to form at dawn. A formation whose
+ * planned place is full or lost is listed where it would enter instead.
  * Hovering a place name marks it on the map.
  */
 export function ReinforcementTicker({ state, onHoverNode }: { state: GameState; onHoverNode: (node: string | null) => void }) {
@@ -46,13 +41,10 @@ export function ReinforcementTicker({ state, onHoverNode }: { state: GameState; 
     };
   }, [day]);
 
+  const all = useMemo(() => expectedArrivals(state), [state]);
   if (day >= LAST_DAY) return null;
 
-  const arrivals = arrivalsTomorrow(day);
-  const tdIndex = nextTerritorialIndex(state);
-  const td = tdIndex === null ? null : TERRITORIAL_DEFENCE[tdIndex];
-  const all: Reinforcement[] = [...arrivals];
-  if (td) all.push({ day: day + 1, side: 'UA', node: td.node, axis: 'Mobilisation', unit: { name: td.name, short: td.short, badge: TD_BADGE, ...TD_STATS } });
+  const scheduled = all.some((a) => !a.territorial);
   const groups = groupByPlace(all);
   const next = nextArrivalDay(day);
 
@@ -68,9 +60,9 @@ export function ReinforcementTicker({ state, onHoverNode }: { state: GameState; 
         {groups.map((g) => (
           <ArrivalGroup key={`${g.side}-${g.node}`} group={g} onHoverNode={onHoverNode} />
         ))}
-        {arrivals.length === 0 && (
+        {!scheduled && (
           <div className="ticker-empty">
-            No scheduled formations{td ? ' besides Territorial Defence' : ''} tomorrow.
+            No scheduled formations{all.length ? ' besides Territorial Defence' : ''} tomorrow.
             {next ? ` Next on day ${next} (${DATES[next - 1]}).` : ''}
           </div>
         )}
@@ -80,13 +72,13 @@ export function ReinforcementTicker({ state, onHoverNode }: { state: GameState; 
 }
 
 interface PlaceGroup {
-  side: Reinforcement['side'];
+  side: ExpectedArrival['side'];
   node: string;
-  units: Reinforcement[];
+  units: ExpectedArrival[];
 }
 
 /** One group per arrival point: Russia first, then the busiest places, then by name. */
-function groupByPlace(list: Reinforcement[]): PlaceGroup[] {
+function groupByPlace(list: ExpectedArrival[]): PlaceGroup[] {
   const map = new Map<string, PlaceGroup>();
   for (const r of list) {
     const key = `${r.side}-${r.node}`;
@@ -122,7 +114,7 @@ function ArrivalGroup({ group, onHoverNode }: { group: PlaceGroup; onHoverNode: 
   );
 }
 
-function TickerItem({ r }: { r: Reinforcement }) {
+function TickerItem({ r }: { r: ExpectedArrival }) {
   const unit = makeUnit('ticker', r);
   const c = SIDE_COLOURS[r.side];
   return (

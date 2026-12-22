@@ -69,7 +69,7 @@ function HowToPlay() {
       <h2>How to play</h2>
       <p>
         24 February 2022. Russia has {LAST_DAY} days to win a decisive victory before Ukraine stabilises and the war becomes a
-        battle of attrition. Two players share this screen and pass it back and forth.
+        battle of attrition. Play against the computer, or share this screen and pass it back and forth.
       </p>
       <h3>Victory</h3>
       <ul>
@@ -126,6 +126,7 @@ function HowToPlay() {
         <li>
           Moving next to an enemy unit, or into an enemy-held city, ends movement. Max {STACK_LIMIT} units per location.
         </li>
+        <li>Russia, Belarus and Crimea are closed to Ukraine: its units can neither move nor attack into them.</li>
         <li>
           Airborne units can make one air assault per game (clear or overcast weather): up to {AIRDROP_RANGE} links away, or
           onto an airfield (✈) up to {AIRFIELD_DROP_RANGE} links away, never into a city.
@@ -208,6 +209,7 @@ function HowToPlay() {
           everything on day 1, and in clear weather its air reconnaissance sees {RU_AIR_RECON_RANGE} roads out.
         </li>
         <li>The war diary only shows the enemy moves you could see. After the game, the replay shows everything.</li>
+        <li>With two players and fog on, a hand-over screen hides the map each time the turn passes to the other side.</li>
       </ul>
       <h3>Undo</h3>
       <ul>
@@ -223,7 +225,10 @@ function HowToPlay() {
           Scheduled formations arrive at dawn (see the Reinforcements tab). If their arrival point is lost or full, they enter
           at the nearest open depot of their side instead.
         </li>
-        <li>From day 2, one Territorial Defence brigade forms each dawn in the next listed city Ukraine still holds.</li>
+        <li>
+          From day 2, one Territorial Defence brigade forms each dawn in the next listed city Ukraine still holds. If that city is full,
+          its brigade waits until there is room and the next one forms instead.
+        </li>
       </ul>
       <h3>Events</h3>
       <ul>
@@ -354,7 +359,7 @@ function Reinforcements() {
         </tbody>
       </table>
       <p>
-        Order of formation (skipping cities that have fallen):{' '}
+        Order of formation (cities that have fallen are skipped; a full city's brigade waits for room):{' '}
         {TERRITORIAL_DEFENCE.map((t) => `${t.short} ${GRAPH.node(t.node).name}`).join(' · ')}.
       </p>
     </>

@@ -551,7 +551,11 @@ function applyEffects(state: GameState, effects: EventEffect[], record: FiredEve
           break;
         }
         state.units.push(makeUnit(`u${state.nextUnitNumber++}`, { side: ef.side, node, unit: ef.unit }));
-        say(`${ef.unit.name} arrives at ${GRAPH.node(node).name}.`);
+        say(`${ef.unit.name} arrives at ${GRAPH.node(node).name}.`, {
+          side: ef.side,
+          node,
+          text: `${someUnit(ef.side)} arrives somewhere out of sight.`,
+        });
         break;
       }
       case 'territorial': {

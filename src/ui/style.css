@@ -76,6 +76,8 @@ button.on { background: #ef6c00; color: #fff; }
 .footer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 .overlay { position: fixed; inset: 0; background: #000a; display: flex; align-items: center; justify-content: center; z-index: 10; }
+/* Two players under fog: hides the whole screen while it changes hands. */
+.curtain { position: fixed; inset: 0; z-index: 9; background: #1d2125; }
 .handoff { padding: 30px 50px; border-radius: 10px; text-align: center; min-width: 320px; cursor: pointer; }
 .handoff h2 { font: 700 30px Georgia, serif; margin: 8px 0; }
 .handoff .small { font-size: 13px; opacity: 0.85; }

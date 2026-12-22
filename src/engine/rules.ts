@@ -34,7 +34,6 @@ export const RU_AIR_RECON_RANGE = 2;
 export const ENCIRCLED_DEFENCE = 0.5;
 /** Logistics points a pontoon bridge costs Russian engineers. */
 export const REPAIR_COST = 1;
-/** Actions a day added to (or taken from) the computer's side, by difficulty. */
 /**
  * Digging in takes a full day: units ordered to dig in on day N are dug in
  * from dusk of day N + DIG_IN_DAYS, if they have not moved or attacked since.
@@ -48,6 +47,7 @@ export const DUG_IN_MOVE_PENALTY = 1;
  * each roll of PURSUIT_HIT_ROLL or more costs the departing stack a step.
  */
 export const PURSUIT_HIT_ROLL = 5;
+/** Actions a day added to (or taken from) the computer's side, by difficulty. */
 export const CPU_ACTION_BONUS = { easy: -1, normal: 0, hard: 1 } as const;
 
 
