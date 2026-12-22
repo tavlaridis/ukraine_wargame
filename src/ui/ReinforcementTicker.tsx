@@ -118,13 +118,14 @@ function TickerItem({ r }: { r: ExpectedArrival }) {
   const unit = makeUnit('ticker', r);
   const c = SIDE_COLOURS[r.side];
   return (
-    <div className="ticker-item" title={r.unit.name}>
+    <div className="ticker-item" title={r.missing ? `${r.unit.name}: arrives ${r.missing} step short, Western support is low` : r.unit.name}>
       <svg width={40} height={20} className="ticker-counter">
         <rect width={40} height={20} rx={3} fill={c.fill} />
         {unit.badge && <BadgeIcon badge={unit.badge} x={2} y={2} s={16} />}
         <TypeSymbol unit={unit} x={20} y={4} w={17} h={12} stroke={c.text} />
       </svg>
       <span className="ticker-name">{r.unit.short}</span>
+      {!!r.missing && <span className="ticker-short">−{r.missing} step</span>}
     </div>
   );
 }

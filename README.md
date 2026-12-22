@@ -48,7 +48,7 @@ npm run dev      # open the printed localhost URL
 - The map fills the screen. The day and date sit in the **top-left corner**;
   everything else floats over the map in boxes. On the left: the weather card
   (today's effects and tomorrow's odds), the turn box (initiative, actions,
-  Logistics, **Pass** and **Undo**) and the objectives. On the right: the menu,
+  Logistics, Western support, **Pass** and **Undo**) and the objectives. On the right: the menu,
   the selected location and the war diary. Along the bottom, the
   reinforcement panel lists every formation arriving tomorrow, grouped by
   where it arrives; hover a place name to find it on the map. The small round
@@ -96,6 +96,10 @@ npm run dev      # open the printed localhost URL
   (an encircled city supplies only its own garrison), air assaults onto
   airfields, bridge demolition and pontoon repair, dug-in defenders, and free
   hits on units pulling out of contact.
+- **Western support:** a track that falls when Ukraine loses cities outside the
+  Donbas and recovers on days when it loses none. It sets how much aid arrives,
+  whether new brigades come at full strength and, at its lowest, whether
+  Territorial Defence still forms, so packing everything into Kyiv has a price.
 - **Weather you can see:** a weather card with today's effects and tomorrow's
   odds, a badge and tint on the map, and a time-of-day bar.
 - **Events:** historical moments (Snake Island, the Irpin dam, the 64 km

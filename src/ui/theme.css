@@ -137,6 +137,18 @@ select { font: inherit; border: 2px solid var(--ink); border-radius: 3px; backgr
 .actions.active { box-shadow: var(--hard-sm); }
 .logistics .pips span { border: 1.5px solid var(--ru-dark); border-radius: 1px; width: 10px; }
 .logistics .pips span.on { background: var(--ru); }
+.support { margin-top: 8px; padding: 6px 0; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.support-label { display: flex; justify-content: space-between; font: 600 13px var(--cond); text-transform: uppercase; letter-spacing: 1px; color: var(--ua-dark); }
+.support-track { display: flex; gap: 2px; margin: 4px 0; }
+.support-track span { flex: 1; height: 11px; border: 1.5px solid var(--ua-dark); border-radius: 1px; background: #fff; }
+.support-track span.mark { margin-left: 4px; }
+.support-track span.on { background: var(--ua); }
+.support.wavering .support-track span.on { background: #c98a12; }
+.support.fading .support-track span.on { background: var(--ru); }
+.support-effect { font-size: 12px; line-height: 1.3; }
+.support + .charges { margin-top: 6px; }
+.tip-support { color: var(--ua-dark); font-weight: 600; margin-top: 3px; }
+.ticker-short { font: 600 12px var(--cond); color: var(--gold); }
 .turn-buttons { margin-top: 10px; }
 .turn-buttons button { flex: 1; }
 .winner { border: 3px solid var(--ink); border-radius: 3px; box-shadow: var(--hard); }

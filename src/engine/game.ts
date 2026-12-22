@@ -3,6 +3,7 @@ import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUni
 import { GRAPH } from './graph';
 import { decide, eventColumnShift, fireDawnEvents, noAirSupport } from './events';
 import { nextRandom, rollD6 } from './rng';
+import { SUPPORT_LABEL, aidSteps, antiTankWeapons, brigadeShortfall, clampSupport, levelOf, supportTomorrow, supportWeight, territorialsForm } from './support';
 import {
   AIRDROP_RANGE,
   AIRFIELD_DROP_RANGE,
@@ -33,6 +34,7 @@ import {
   SIGHT_RANGE,
   RU_SUPPLY_RANGE,
   STACK_LIMIT,
+  SUPPORT,
   WEATHER_INFO,
   WESTERN_AID_DAY,
   oddsColumn,
@@ -69,6 +71,7 @@ export function newGame(seed = Date.now() % 2147483647, options: GameOptions = D
     day: 1,
     weather: 'clear', // 24 February: cold and clear, the invasion's best day
     initiative: 3,
+    support: options.support === false ? undefined : SUPPORT.start,
     actionsLeft: { RU: 0, UA: 0 },
     passed: { RU: false, UA: false },
     active: 'RU',
@@ -579,7 +582,7 @@ export function previewCombat(state: GameState, unitIds: string[], target: strin
   }
   if (
     side === 'RU' &&
-    state.day >= WESTERN_AID_DAY &&
+    antiTankWeapons(state) &&
     attackers.some((a) => a.type === 'armour')
   ) {
     column--;
@@ -920,6 +923,22 @@ function takeControl(state: GameState, node: string, side: Side) {
     if (side === 'RU') state.stats.ruCitiesTaken++;
     else state.stats.uaCitiesTaken++;
   }
+  const weight = supportWeight(node);
+  if (weight && state.support !== undefined) {
+    if (side === 'RU') state.stats.supportCityLost = true;
+    changeSupport(state, side === 'RU' ? -weight : weight, `${GRAPH.node(node).name} ${side === 'RU' ? 'is lost' : 'is back in Ukrainian hands'}`);
+  }
+}
+
+/** Move Western support and tell both sides why, naming the level when it changes. */
+function changeSupport(state: GameState, by: number, why: string) {
+  if (state.support === undefined) return;
+  const before = state.support;
+  state.support = clampSupport(before + by);
+  if (state.support === before) return;
+  const level = levelOf(state.support);
+  const turned = level === levelOf(before) ? '' : ` It is now ${SUPPORT_LABEL[level].toLowerCase()}.`;
+  log(state, `${why}: Western support ${by > 0 ? 'rises' : 'falls'} to ${state.support}.${turned}`, { kind: 'event' });
 }
 
 function rand(state: GameState): number {
@@ -1253,6 +1272,7 @@ function dusk(state: GameState) {
     log(state, `Ukraine wins: ${state.winReason}`);
     return;
   }
+  if (!s.supportCityLost) changeSupport(state, SUPPORT.quietDay, 'Ukraine holds its cities');
   dawn(state);
 }
 
@@ -1283,8 +1303,8 @@ function dawn(state: GameState) {
     state.initiative = clampInit(state.initiative - 1);
     log(state, `The shock wears off: initiative drifts toward Ukraine (now ${fmtInit(state.initiative)}).`);
   }
-  if (state.day === WESTERN_AID_DAY) {
-    log(state, 'Western anti-tank weapons arrive: Russian armour attacks −1 column from now on.');
+  if (state.day === WESTERN_AID_DAY && antiTankWeapons(state)) {
+    log(state, `Western anti-tank weapons arrive: Russian armour attacks −1 column${state.support === undefined ? ' from now on' : ' unless Western support fades'}.`);
   }
 
   for (const u of state.units) {
@@ -1292,28 +1312,61 @@ function dawn(state: GameState) {
     u.movedToday = false;
   }
 
-  placeReinforcements(state, state.day, (r, node) => {
-    if (node) sideLog(state, r.side, node, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(node).name}.`);
+  placeReinforcements(state, state.day, state.support, (r, node, missing) => {
+    const short = missing ? ` It is ${missing} step short of equipment: Western support is too low.` : '';
+    if (node) sideLog(state, r.side, node, `Reinforcement: ${r.unit.name} arrives at ${GRAPH.node(node).name}.${short}`);
     else log(state, `${r.unit.name} cannot arrive: every entry point is blocked.`);
   });
 
   // Territorial Defence mobilisation.
-  const td = spawnTerritorial(state);
+  const td = territorialsForm(state.support) ? spawnTerritorial(state) : null;
   if (td) sideLog(state, 'UA', td.node, `Mobilisation: ${td.name} forms in ${GRAPH.node(td.node).name}.`);
+
+  deliverAid(state);
 
   setDailyActions(state);
   fireDawnEvents(state);
 }
 
+/** Western aid: the most worn-down units still connected to the western rear each get a step back. */
+function deliverAid(state: GameState) {
+  const steps = aidSteps(state);
+  if (!steps) return;
+  const home = suppliedNodes(state, 'UA', true);
+  for (let i = 0; i < steps; i++) {
+    const u = mostWorn(state.units.filter((x) => x.side === 'UA' && home.has(x.node)));
+    if (!u) return;
+    u.steps++;
+    sideLog(state, 'UA', u.node, `Western aid: ${u.short} regains a step at ${GRAPH.node(u.node).name}.`);
+  }
+}
+
+/** The unit with the smallest share of its steps left, or undefined if all are at full strength. */
+export const mostWorn = (units: Unit[]): Unit | undefined =>
+  units
+    .filter((u) => u.steps < u.maxSteps)
+    .sort((a, b) => a.steps / a.maxSteps - b.steps / b.maxSteps || a.id.localeCompare(b.id))[0];
+
 /**
  * Scheduled reinforcements of one day. If the planned arrival point is lost or
- * full, the unit enters at the nearest open depot of its side instead.
+ * full, the unit enters at the nearest open depot of its side instead. With Western
+ * support (as given) too low, Ukrainian brigades arrive short of equipment.
  */
-function placeReinforcements(state: GameState, day: number, onPlaced: (r: Reinforcement, node: string | null) => void) {
+function placeReinforcements(
+  state: GameState,
+  day: number,
+  support: number | undefined,
+  onPlaced: (r: Reinforcement, node: string | null, missing: number) => void,
+) {
   for (const r of REINFORCEMENTS.filter((x) => x.day === day)) {
     const node = arrivalNode(state, r.side, r.node);
-    if (node) state.units.push(makeUnit(`u${state.nextUnitNumber++}`, { ...r, node }));
-    onPlaced(r, node);
+    const missing = r.side === 'UA' ? Math.min(r.unit.steps - 1, brigadeShortfall(support)) : 0;
+    if (node) {
+      const u = makeUnit(`u${state.nextUnitNumber++}`, { ...r, node });
+      u.steps -= missing;
+      state.units.push(u);
+    }
+    onPlaced(r, node, missing);
   }
 }
 
@@ -1324,6 +1377,8 @@ export interface ExpectedArrival {
   unit: UnitTemplate;
   /** The Territorial Defence brigade of the day, not a scheduled formation. */
   territorial?: boolean;
+  /** Steps it will be short of because Western support is low. */
+  missing?: number;
 }
 
 /**
@@ -1334,10 +1389,10 @@ export function expectedArrivals(state: GameState): ExpectedArrival[] {
   if (state.day >= LAST_DAY) return [];
   const copy: GameState = { ...state, units: [...state.units] };
   const out: ExpectedArrival[] = [];
-  placeReinforcements(copy, state.day + 1, (r, node) => {
-    if (node) out.push({ side: r.side, node, unit: r.unit });
+  placeReinforcements(copy, state.day + 1, supportTomorrow(state), (r, node, missing) => {
+    if (node) out.push({ side: r.side, node, unit: r.unit, ...(missing ? { missing } : {}) });
   });
-  const td = spawnTerritorial(copy);
+  const td = territorialsForm(supportTomorrow(state)) ? spawnTerritorial(copy) : null;
   if (td) out.push({ side: 'UA', node: td.node, unit: td.unit, territorial: true });
   return out;
 }
