@@ -28,8 +28,8 @@ describe('bot vs bot', () => {
       results.push(`seed ${seed}: ${s.winner} d${s.day} donbas ${o.donbas.held}/${o.donbas.total} kyiv ${o.kyiv.held} ports ${o.ports.held}/${o.ports.total}`);
     }
     if (process.env.BALANCE_REPORT) writeFileSync(process.env.BALANCE_REPORT, results.join('\n') + `\nRussian wins: ${ruWins}/${games}\n`);
-    // The design target is about 45%. Russia wins about 33% over 400 games since the
-    // computer's Ukraine learned to counterattack around Kyiv (22 Dec 2026).
+    // The design target is about 45%. Russia wins about 46% over 400 games since
+    // losing cities costs Ukraine Western support (22 Dec 2026).
     expect(ruWins).toBeGreaterThanOrEqual(games * 0.15);
     expect(ruWins).toBeLessThanOrEqual(games * 0.7);
   }, 180_000);

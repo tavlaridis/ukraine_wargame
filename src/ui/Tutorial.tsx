@@ -200,6 +200,17 @@ const STEPS: Step[] = [
     ),
   },
   {
+    title: 'Western support',
+    focus: '.support',
+    body: (
+      <p>
+        Every city you take outside the Donbas lowers <b>Western support</b> for Ukraine, major cities most of all. While it is low,
+        Ukraine gets no aid, its brigades arrive short of equipment, and in the end its Territorial Defence stops forming. Each day you
+        take no such city, support recovers. So a drive on Kharkiv or Mykolaiv also weakens Kyiv.
+      </p>
+    ),
+  },
+  {
     title: 'Mistakes and history',
     focus: '.turn-buttons, .diary-box, .menu-box',
     body: (

@@ -42,6 +42,7 @@ import {
 } from './game';
 import { CRT, LAST_DAY } from './rules';
 import { botDecision } from './events';
+import { supportOn, supportWeight } from './support';
 import type { Action, Difficulty, GameState, Side, Unit } from './types';
 
 /** Extra pull of an air assault onto an airfield over any other drop zone. */
@@ -49,6 +50,9 @@ const AIRFIELD_DROP_BONUS = 3;
 
 /** What the bot thinks one step lost to a free hit on leaving contact is worth. */
 const PURSUIT_STEP_COST = 2;
+
+/** What each point of Western support a city carries adds to its worth, for each side. Exported so balance sims can tune it. */
+export const SUPPORT_PULL = { RU: 1, UA: 4 };
 
 /** How far away (in roads) Russian units count toward storming a fortress city. */
 const FORTRESS_RANGE = 4;
@@ -247,8 +251,9 @@ function ruValue(state: GameState, id: string): number {
     const uaPorts = PORTS.filter((p) => state.control[p] !== 'RU').length;
     return (id === 'odesa' ? 35 : 25) + 25 / Math.max(1, uaPorts);
   }
-  if (GRAPH.has(id, 'major_city')) return 6;
-  if (GRAPH.isCity(id)) return 2;
+  const support = supportOn(state) ? supportWeight(id) * SUPPORT_PULL.RU : 0;
+  if (GRAPH.has(id, 'major_city')) return 6 + support;
+  if (GRAPH.isCity(id)) return 2 + support;
   return 0.5;
 }
 
@@ -495,6 +500,8 @@ function uaValue(state: GameState, id: string): number {
     v = (id === 'odesa' ? 25 : 8) + 30 / Math.max(1, held);
   } else if (GRAPH.has(id, 'major_city')) v = 20;
   else if (GRAPH.isCity(id)) v = 6;
+  // Losing a city costs Western support, and with it aid and reinforcements.
+  if (supportOn(state)) v += supportWeight(id) * SUPPORT_PULL.UA;
   if (GRAPH.has(id, 'supply_ua')) v = Math.max(v, 8);
   // The roads into Kyiv keep it supplied: if Russia sits on all of them, it is under siege.
   if (LIFELINES.has(id)) v = Math.max(v, 40);

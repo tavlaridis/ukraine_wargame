@@ -7,6 +7,29 @@ export const RU_SUPPLY_RANGE = 7; // edges from a Russian depot
 export const AIRDROP_RANGE = 4; // edges an air assault can jump
 export const AIRFIELD_DROP_RANGE = 6; // edges an air assault can jump onto an airfield
 export const WESTERN_AID_DAY = 6;
+/**
+ * Western support: a track from 0 to `max` (see support.ts). Ukrainian cities
+ * outside the Donbas move it when they change hands; a day without losing one
+ * wins some back.
+ */
+export const SUPPORT = {
+  max: 10,
+  start: 6,
+  /** Points lost when a city falls, and won back when it is retaken. */
+  city: 1,
+  majorCity: 2,
+  /** Points gained at dusk of a day on which no such city fell. */
+  quietDay: 1,
+  /** Lowest support for each level; below waveringFrom it is fading. */
+  strongFrom: 8,
+  steadyFrom: 5,
+  waveringFrom: 3,
+  /** From this day, each dawn's aid gives worn-down units this many steps back in all. */
+  aidFirstDay: 4,
+  aid: { strong: 2, steady: 1, wavering: 0, fading: 0 },
+  /** Steps a scheduled brigade is short of when support is below steady. */
+  brigadeShortfall: 1,
+};
 export const INITIATIVE_DRIFT_DAYS = [4, 8, 11];
 /**
  * Spending initiative: the side holding it may give up one step (the track

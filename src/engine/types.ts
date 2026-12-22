@@ -139,6 +139,8 @@ export interface DayStats {
   ruUnitsLost: number;
   uaUnitsLost: number;
   ruFailedAttacks: number;
+  /** A city that counts toward Western support fell today. */
+  supportCityLost?: boolean;
 }
 
 export interface Pending {
@@ -178,6 +180,8 @@ export interface GameOptions {
   difficulty?: Difficulty;
   /** Historical and random events at dawn. Missing means on. */
   events?: boolean;
+  /** Western support rises and falls with Ukraine's cities. Missing means on; off only in games saved before the rule. */
+  support?: boolean;
 }
 
 /** An event that has happened, as recorded in the game. Text comes from its definition (events.ts). */
@@ -226,6 +230,8 @@ export interface GameState {
   weather: Weather;
   /** -3 (Ukraine) … +3 (Russia). */
   initiative: number;
+  /** Western support for Ukraine, 0 to 10 (see support.ts). Missing in games saved before it existed: the rule is off. */
+  support?: number;
   /** A side that spent initiative to act twice in a row: it keeps the turn after its next action. */
   seized?: Side | null;
   actionsLeft: Record<Side, number>;

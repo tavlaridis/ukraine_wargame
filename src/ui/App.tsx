@@ -22,7 +22,8 @@ import {
   visibleNodes,
 } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { DATES, DIG_IN_DAYS, DUG_IN_MOVE_PENALTY, INITIATIVE_PUSH_COLUMNS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO, WESTERN_AID_DAY } from '../engine/rules';
+import { supportOn, supportWeight } from '../engine/support';
+import { DATES, DIG_IN_DAYS, DUG_IN_MOVE_PENALTY, INITIATIVE_PUSH_COLUMNS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
 import type { Action, CombatReport, GameOptions, GameState, Side } from '../engine/types';
@@ -38,7 +39,7 @@ const CARD_SCALE = 1.7;
 import { Editor } from './Editor';
 import { SAVE_KEY } from './ErrorScreen';
 import { FloatBox } from './FloatBox';
-import { InitiativeTrack, MovePlanTip, Objective, OutcomeRow } from './GameInfo';
+import { InitiativeTrack, SupportTrack, MovePlanTip, Objective, OutcomeRow } from './GameInfo';
 import { DIFFICULTY_LABEL, SetupDialog } from './SetupDialog';
 import { UnitRow } from './UnitRow';
 import { WarDiary } from './WarDiary';
@@ -448,7 +449,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     // Card row plus the tooltip's padding (2 × 10) and border (2 × 2).
     const W = Math.max(220, shown.length * (COUNTER_W + 3) * CARD_SCALE + (shown.length - 1) * 8 + 24);
     const left = Math.min(Math.max(p.left + Math.max(30 * p.scale * p.counterK, 16), 8), p.width - W - 8);
-    const tall = 40 + (shown.length ? (COUNTER_H + HP_BAR_H) * CARD_SCALE + 50 : 20) + (unknown ? 18 : 0) + (hoverPlan ? 18 * hoverPlan.legs.length + 50 : 0);
+    const tall = 40 + (shown.length ? (COUNTER_H + HP_BAR_H) * CARD_SCALE + 50 : 20) + (unknown ? 18 : 0) + (supportWeight(hover) ? 18 : 0) + (hoverPlan ? 18 * hoverPlan.legs.length + 50 : 0);
     const top = Math.min(Math.max(p.top - 20, 8), p.height - tall - 8);
     return (
       <div className="unit-tip hover-tip" style={{ left, top, width: W }}>
@@ -480,6 +481,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </div>
         )}
         {unknown > 0 && <div className="hint">{unknown === 1 ? 'An enemy unit' : `${unknown} enemy units`} out of sight</div>}
+        {supportOn(state) && supportWeight(hover) > 0 && <div className="tip-support">Western support: {supportWeight(hover)}</div>}
         {hoverPlan && <MovePlanTip plan={hoverPlan} pursuitDice={pursuitDice} weather={state.weather} />}
       </div>
     );
@@ -856,6 +858,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
             {state.logistics}/{LOGISTICS_MAX}
             {state.logisticsDry && <b> · ran dry today</b>}
           </div>
+          <SupportTrack state={state} />
           <div className="charges">
             Ukrainian demolition charges: {state.charges}
             {state.options.fog ? ' · Fog of war on' : ''}
@@ -865,7 +868,6 @@ function Game({ openEditor }: { openEditor: () => void }) {
               Computer plays {sideName(cpu)} · {(state.options.difficulty ?? 'normal').replace(/^./, (c) => c.toUpperCase())}
             </div>
           )}
-          {state.day >= WESTERN_AID_DAY && <div className="aid">Western anti-tank aid in effect</div>}
         {!state.winner && (
           <div className="buttons turn-buttons">
             <button onClick={() => act({ type: 'pass' })} disabled={!!state.pending || cpuTurn}>

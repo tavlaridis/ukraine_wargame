@@ -62,6 +62,11 @@ function migrate(s: GameState): GameState {
     s.decision = null;
     s.modifiers = [];
   }
+  // Saved before Western support existed: the same, it stays off.
+  if (typeof old.support !== 'number') {
+    s.options.support = false;
+    delete s.support;
+  }
   fillNewLocations(s);
   // The last battle is only for show: drop one this map or version cannot draw.
   const c = s.lastCombat;

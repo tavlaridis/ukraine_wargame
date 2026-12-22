@@ -22,6 +22,7 @@ import {
   PURSUIT_HIT_ROLL,
   RU_SUPPLY_RANGE,
   STACK_LIMIT,
+  SUPPORT,
   WEATHER_INFO,
   WESTERN_AID_DAY,
   DUG_IN_MOVE_PENALTY,
@@ -163,7 +164,7 @@ function HowToPlay() {
           attack them). Moving, retreating or attacking loses it; defending does not, even with losses. Climbing out of the
           trenches costs {DUG_IN_MOVE_PENALTY} MP on the move that leaves. Encircled units cannot dig
           in. From day {WESTERN_AID_DAY}, Western anti-tank weapons give −1 column against attacks that include a
-          Russian tank formation.
+          Russian tank formation, unless Western support is fading.
         </li>
       </ul>
       <h3>Supply</h3>
@@ -228,6 +229,30 @@ function HowToPlay() {
         <li>
           From day 2, one Territorial Defence brigade forms each dawn in the next listed city Ukraine still holds. If that city is full,
           its brigade waits until there is room and the next one forms instead.
+        </li>
+      </ul>
+      <h3>Western support</h3>
+      <ul>
+        <li>
+          How willing the West is to back Ukraine, from 0 to {SUPPORT.max}. It starts at {SUPPORT.start}. Every city outside the Donbas
+          that falls to Russia costs {SUPPORT.city}, or {SUPPORT.majorCity} for a major city (Kyiv, Kharkiv, Dnipro, Odesa). Retaking it
+          wins the same back.
+        </li>
+        <li>At dusk of a day on which no such city fell, support rises by {SUPPORT.quietDay}.</li>
+        <li>
+          <b>Strong</b> ({SUPPORT.strongFrom} or more): from day {SUPPORT.aidFirstDay}, aid gives {SUPPORT.aid.strong} steps back to the most
+          worn-down units each dawn. Units cut off from the western rear get none.
+        </li>
+        <li>
+          <b>Steady</b> ({SUPPORT.steadyFrom} to {SUPPORT.strongFrom - 1}): the same, but {SUPPORT.aid.steady} step.
+        </li>
+        <li>
+          <b>Wavering</b> ({SUPPORT.waveringFrom} to {SUPPORT.steadyFrom - 1}): no aid, and scheduled brigades arrive {SUPPORT.brigadeShortfall}{' '}
+          step short.
+        </li>
+        <li>
+          <b>Fading</b> (below {SUPPORT.waveringFrom}): as wavering, and in addition no Territorial Defence brigade forms at dawn and
+          the anti-tank weapons no longer slow Russian armour.
         </li>
       </ul>
       <h3>Events</h3>

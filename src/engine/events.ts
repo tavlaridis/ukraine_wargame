@@ -8,7 +8,8 @@ import { makeUnit, type UnitTemplate } from '../data/units';
 import { GRAPH } from './graph';
 import { nextRandom } from './rng';
 import { DATES, LOGISTICS_MAX } from './rules';
-import { arrivalNode, inflictLosses, other, sideName, spawnTerritorial, visibleNodes } from './game';
+import { supportLevel } from './support';
+import { arrivalNode, inflictLosses, mostWorn, other, sideName, spawnTerritorial, visibleNodes } from './game';
 import type { EventModifier, FiredEvent, GameState, Side, Unit } from './types';
 
 /** Random events: the chance at each dawn (day 2 on) that one is drawn. */
@@ -221,7 +222,7 @@ export const EVENTS: GameEventDef[] = [
     title: 'Javelins and NLAWs reach the front',
     favours: 'UA',
     text: 'Western anti-tank missiles, flown in since January, are now in the hands of front-line infantry.',
-    effects: [{ kind: 'note', text: 'Russian attacks that include armour: −1 column from now on.' }],
+    effects: [{ kind: 'note', text: 'Russian attacks that include armour: −1 column, unless Western support is fading.' }],
   },
   {
     id: 'kherson_falls',
@@ -253,7 +254,8 @@ export const EVENTS: GameEventDef[] = [
     title: 'European weapons arrive',
     favours: 'UA',
     text: 'The EU pays for lethal aid for the first time. Ammunition and spare parts reach depleted brigades.',
-    when: (s) => worn(s, 'UA'),
+    // The West only pays when it still believes in Ukraine.
+    when: (s) => worn(s, 'UA') && ['strong', 'steady'].includes(supportLevel(s)),
     effects: [{ kind: 'restore', side: 'UA', units: 2 }],
   },
 
@@ -527,9 +529,7 @@ function applyEffects(state: GameState, effects: EventEffect[], record: FiredEve
       }
       case 'restore': {
         for (let i = 0; i < ef.units; i++) {
-          const worn = state.units
-            .filter((u) => u.side === ef.side && u.steps < u.maxSteps)
-            .sort((a, b) => a.steps / a.maxSteps - b.steps / b.maxSteps || a.id.localeCompare(b.id))[0];
+          const worn = mostWorn(state.units.filter((u) => u.side === ef.side));
           if (!worn) {
             if (i === 0) say(`Every ${sideName(ef.side) === 'Russia' ? 'Russian' : 'Ukrainian'} unit is already at full strength.`);
             break;

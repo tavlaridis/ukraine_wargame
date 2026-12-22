@@ -1,6 +1,7 @@
 import { edgeLabel, fmtInit, type MovePlan } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import { CRT, PURSUIT_HIT_ROLL, WEATHER_INFO } from '../engine/rules';
+import { CRT, PURSUIT_HIT_ROLL, SUPPORT, WEATHER_INFO } from '../engine/rules';
+import { SUPPORT_LABEL, antiTankWeapons, levelOf, supportEffect } from '../engine/support';
 import type { GameState } from '../engine/types';
 import { SIDE_COLOURS } from './Counter';
 
@@ -41,6 +42,33 @@ export function InitiativeTrack({ value }: { value: number }) {
         <span>Ukraine</span>
         <span>Russia</span>
       </div>
+    </div>
+  );
+}
+
+/** Western support for Ukraine: the track, its level and what that level brings. */
+export function SupportTrack({ state }: { state: GameState }) {
+  const { support } = state;
+  if (support === undefined) return antiTankWeapons(state) ? <div className="aid">Western anti-tank aid in effect</div> : null;
+  const level = levelOf(support);
+  return (
+    <div
+      className={`support ${level}`}
+      title={`Falls by ${SUPPORT.city} when Ukraine loses a city outside the Donbas, by ${SUPPORT.majorCity} for a major city. Rises again when one is retaken, and by ${SUPPORT.quietDay} at dusk of a day without a loss.`}
+    >
+      <div className="support-label">
+        <span>Western support: {SUPPORT_LABEL[level]}</span>
+        <span>
+          {support}/{SUPPORT.max}
+        </span>
+      </div>
+      <div className="support-track">
+        {Array.from({ length: SUPPORT.max }, (_, i) => (
+          <span key={i} className={`${i < support ? 'on' : ''} ${[SUPPORT.waveringFrom, SUPPORT.steadyFrom, SUPPORT.strongFrom].includes(i + 1) ? 'mark' : ''}`} />
+        ))}
+      </div>
+      <div className="support-effect">{supportEffect(level, state.day)}.</div>
+      {antiTankWeapons(state) && <div className="support-effect">Anti-tank weapons: −1 column to Russian armour.</div>}
     </div>
   );
 }
