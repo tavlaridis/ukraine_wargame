@@ -4,6 +4,7 @@ import { COUNTRY_LABELS, GEOGRAPHY, OCCUPIED_DONBAS, RIVER_LABELS, SEA_LABELS } 
 import { MAP_HEIGHT, MAP_WIDTH, project } from '../data/projection';
 import type { GameMap, MapNode, Side } from '../engine/types';
 import { SIDE_COLOURS } from './Counter';
+import { DonbasPlate, DonbasZone } from './Donbas';
 import { ROAD_STYLE, roadShape } from './roads';
 import { territoryField } from './territory';
 
@@ -154,7 +155,6 @@ function ObjectiveIcons({ node }: { node: MapNode }) {
     <>
       {node.tags.includes('kyiv') && <tspan fill="#c62828">★ </tspan>}
       {node.tags.includes('port') && <tspan fill="#1565c0">⚓ </tspan>}
-      {node.tags.includes('donbas') && <tspan fill="#6a1b9a">◆ </tspan>}
     </>
   );
 }
@@ -652,6 +652,8 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
       FOURTEEN DAYS · UKRAINE 2022
     </text>
 
+    <DonbasZone map={map} />
+
     <Roads map={map} nodeById={nodeById} selectedEdge={selectedEdge} blownBridges={blownBridges} edgesClickable={edgesClickable} />
 
     {fogLand && (
@@ -668,12 +670,16 @@ const BoardBase = memo(function BoardBase({ map, control, selectedEdge, hideLabe
     ))}
 
     {!hideLabels &&
-      map.nodes.map((n) => (
-        <text key={`lbl-${n.id}`} x={n.x} y={n.y + 29} className="node-label" textAnchor="middle">
-          <ObjectiveIcons node={n} />
-          {n.name}
-        </text>
-      ))}
+      map.nodes.map((n) =>
+        n.tags.includes('donbas') ? (
+          <DonbasPlate key={`lbl-${n.id}`} node={n} holder={owner(n)} />
+        ) : (
+          <text key={`lbl-${n.id}`} x={n.x} y={n.y + 29} className="node-label" textAnchor="middle">
+            <ObjectiveIcons node={n} />
+            {n.name}
+          </text>
+        ),
+      )}
     </>
   );
 });

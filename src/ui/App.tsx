@@ -36,6 +36,7 @@ import { COUNTER_H, COUNTER_W, Counter, HP_BAR_H, SIDE_COLOURS } from './Counter
 
 /** How much larger than on the map the unit cards in the hover tooltip are drawn. */
 const CARD_SCALE = 1.7;
+import { DonbasList, DonbasStrip } from './Donbas';
 import { Editor } from './Editor';
 import { SAVE_KEY } from './ErrorScreen';
 import { FloatBox } from './FloatBox';
@@ -794,6 +795,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           Day {state.day} / {LAST_DAY} <span className="date">{DATES[state.day - 1]} 2022</span>
         </span>
         <TimeBar state={state} />
+        <DonbasStrip control={state.control} onHoverNode={setArrivalHover} />
       </div>
 
       <div className="float-col float-left game-panel">
@@ -886,6 +888,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
 
         <FloatBox id="objectives" title="Russian objectives" className="objectives">
           <Objective label="Donetsk & Luhansk" held={obj.donbas.held} total={obj.donbas.total} required />
+          <DonbasList control={state.control} onHoverNode={setArrivalHover} />
           <div className="or">and either</div>
           <Objective label="Kyiv" held={obj.kyiv.held} total={obj.kyiv.total} />
           <Objective label="Every port (cut the coast)" held={obj.ports.held} total={obj.ports.total} />
