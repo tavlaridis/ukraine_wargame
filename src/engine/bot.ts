@@ -4,7 +4,9 @@
 // Russia: build a value map of what it still needs (Kyiv, every Donbas
 // objective, the ports), drive concentrated stacks toward it, take attacks
 // whose expected result is worth the Logistics and the initiative risk, and
-// keep a garrison on objectives it has taken.
+// keep a garrison on objectives it has taken. It opens with a race to surround
+// Kyiv (or for the ports) and leaves the Donbas for later; if Kyiv is still open
+// after a week it turns to the coast.
 //
 // Ukraine: work out how much Russian strength threatens each city it holds,
 // keep enough defenders in the cities that matter (Kyiv above all, and always
@@ -194,16 +196,37 @@ function myStacks(state: GameState, side: Side): Map<string, Unit[]> {
 
 
 /**
- * Russia's plan, chosen once at the start of the game: take Kyiv, or cut
- * Ukraine off from the sea by taking every port. Either way it needs the whole
- * Donbas. It comes from the game's seed, so it stays the same all game (and on
- * reload) and the human player can't see it.
+ * Russia's plan: take Kyiv, or cut Ukraine off from the sea by taking every
+ * port. Either way it needs the whole Donbas. The opening plan comes from the
+ * game's seed, so it is the same on reload and the human player can't see it.
  */
 export type RuPlan = 'kyiv' | 'coast';
 export const COAST_PLAN_CHANCE = 0.3;
 /** What Kyiv is still worth to Russia when it is going for the coast. */
 const COAST_PLAN_KYIV = 20;
-export const ruPlan = (state: GameState): RuPlan => (hash(state.seed, 0x5eed) < COAST_PLAN_CHANCE ? 'coast' : 'kyiv');
+export const ruOpeningPlan = (state: GameState): RuPlan => (hash(state.seed, 0x5eed) < COAST_PLAN_CHANCE ? 'coast' : 'kyiv');
+/** From this day on, Russia gives up on a Kyiv it has neither taken nor surrounded, and goes for the coast. */
+export const REPLAN_DAY = 7;
+/**
+ * The plan Russia follows now. A Kyiv still open to the west after the first
+ * week will not fall before the clock runs out, while the troops Ukraine sent
+ * there are missing in the south. If the ring closes after all, Kyiv is the goal again.
+ */
+export function ruPlan(state: GameState): RuPlan {
+  const opening = ruOpeningPlan(state);
+  if (opening === 'coast' || state.day < REPLAN_DAY || KYIV.every((k) => state.control[k] === 'RU')) return opening;
+  return [...LIFELINES].every((l) => unitsAt(state, l, 'RU').length > 0) ? 'kyiv' : 'coast';
+}
+
+/**
+ * The opening race. For the first OPENING_DAYS days the Donbas can wait: it
+ * falls in nearly every game anyway, while Kyiv and the ports fill up with
+ * Ukrainian reinforcements by the day. So the Donbas counts for less, and the
+ * locations around Kyiv, which cut it off, count for more.
+ */
+const OPENING_DAYS = 2;
+const OPENING_DONBAS = 0.15;
+const OPENING_KYIV_RING = 1.6;
 
 /** The objectives Russia besieges: Kyiv (or every port, going for the coast), the Donbas, and Odesa. */
 const ruGoals = (state: GameState) => (ruPlan(state) === 'coast' ? [...KYIV, ...DONBAS, ...PORTS] : [...KYIV, ...DONBAS, 'odesa']);
@@ -216,7 +239,7 @@ function ruValue(state: GameState, id: string): number {
   // Going for the coast, Kyiv is only pinned: worth taking if it is handed over.
   if (GRAPH.has(id, 'kyiv')) return coast ? COAST_PLAN_KYIV : 60;
   // The last Donbas objectives decide the game: Russia needs every one.
-  if (GRAPH.has(id, 'donbas')) return 30 + 30 / Math.max(1, uaDonbas);
+  if (GRAPH.has(id, 'donbas')) return (30 + 30 / Math.max(1, uaDonbas)) * (state.day <= OPENING_DAYS ? OPENING_DONBAS : 1);
   if (GRAPH.has(id, 'port')) {
     if (!coast) return id === 'odesa' ? 14 : 8;
     // Cutting Ukraine off from the sea takes every port, so the last ones matter most.
@@ -245,7 +268,7 @@ function ruRing(state: GameState): Map<string, number> {
   const ring = new Map<string, number>();
   for (const k of ruGoals(state)) {
     if (state.control[k] === 'RU' || unitsAt(state, k, 'UA').length === 0) continue;
-    const v = ruValue(state, k) * 0.5;
+    const v = ruValue(state, k) * 0.5 * (GRAPH.has(k, 'kyiv') && state.day <= OPENING_DAYS ? OPENING_KYIV_RING : 1);
     for (const nb of GRAPH.neighbours(k)) {
       if (GRAPH.has(nb.id, 'foreign')) continue;
       ring.set(nb.id, Math.max(ring.get(nb.id) ?? 0, v));
