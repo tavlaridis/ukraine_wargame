@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { COAST_PLAN_CHANCE, botAction, ruPlan, urgency } from './bot';
+import { COAST_PLAN_CHANCE, REPLAN_DAY, botAction, ruOpeningPlan, ruPlan, urgency } from './bot';
 import { applyAction, newGame } from './game';
 import { deserialiseGame } from './save';
+import { playAgainstHoldWest } from './testing/holdWest';
 
 // Angelo's hard-difficulty game (CPU Russia): by day 9 a dozen Russian
 // divisions sat east of Kyiv at Brovary and behind it. A dug-in Kyiv could only
@@ -27,16 +28,46 @@ describe('computer Russia in front of a city it cannot storm', () => {
 });
 
 describe("computer Russia's plan", () => {
-  it('goes for the coast in about a third of games and keeps its plan all game', () => {
+  it('goes for the coast in about a third of games, and keeps that plan through the first week', () => {
     let coast = 0;
     for (let seed = 1; seed <= 400; seed++) {
       const s = newGame(seed, { fog: true, cpu: 'RU' });
       if (ruPlan(s) === 'coast') coast++;
-      expect(ruPlan({ ...s, day: 9, rng: 12345 })).toBe(ruPlan(s));
+      expect(ruPlan({ ...s, day: REPLAN_DAY - 1, rng: 12345 })).toBe(ruPlan(s));
     }
     expect(coast).toBeGreaterThan(400 * COAST_PLAN_CHANCE * 0.75);
     expect(coast).toBeLessThan(400 * COAST_PLAN_CHANCE * 1.25);
   });
+
+  const kyivGame = () => {
+    let seed = 1;
+    while (ruOpeningPlan(newGame(seed)) !== 'kyiv') seed++;
+    return newGame(seed, { fog: true, cpu: 'RU' });
+  };
+  /** Russian units on every road into Kyiv except those listed. */
+  const surround = (s: ReturnType<typeof newGame>, open: string[] = []) => {
+    const ru = s.units.filter((u) => u.side === 'RU');
+    const ring = ['hostomel', 'irpin', 'vasylkiv', 'brovary'].filter((n) => !open.includes(n));
+    ring.forEach((n, i) => (ru[i].node = n));
+    return s;
+  };
+
+  it('turns to the coast after a week if Kyiv is not surrounded, and only then', () => {
+    expect(ruPlan({ ...kyivGame(), day: REPLAN_DAY - 1 })).toBe('kyiv');
+    expect(ruPlan({ ...kyivGame(), day: REPLAN_DAY })).toBe('coast');
+    expect(ruPlan({ ...surround(kyivGame(), ['irpin']), day: REPLAN_DAY })).toBe('coast');
+    expect(ruPlan({ ...surround(kyivGame()), day: REPLAN_DAY })).toBe('kyiv');
+    const taken = kyivGame();
+    taken.control.kyiv = 'RU';
+    expect(ruPlan({ ...taken, day: REPLAN_DAY })).toBe('kyiv');
+  });
+
+  // Holding western Kyiv used to beat it: Russia won 3 of these 16 games.
+  it('copes with a Ukraine that masses on the west side of Kyiv', () => {
+    let wins = 0;
+    for (let seed = 201; seed <= 216; seed++) if (playAgainstHoldWest(newGame(seed, { fog: true, cpu: 'RU' })).winner === 'RU') wins++;
+    expect(wins).toBeGreaterThanOrEqual(8);
+  }, 120_000);
 
   it('presses harder as the last days run out', () => {
     const s = newGame(1, { fog: true, cpu: 'RU' });

@@ -184,13 +184,16 @@ describe('undo', () => {
   });
 
   it('never undoes a move that revealed enemy units', () => {
-    const s = playUntil(newGame(2, HOT_SEAT), (x) => x.day === 2 && x.active === 'RU' && !x.pending);
-    // Find a Russian move that brings new Ukrainian units into view.
-    for (const u of s.units.filter((x) => x.side === 'RU' && !x.acted)) {
-      for (const to of reachableNodes(s, [u.id]).keys()) {
-        const action: Action = { type: 'move', unitIds: [u.id], to };
-        const after = applyAction(s, action);
-        if (undoBlocker(s, action, after) === 'it revealed enemy units') return;
+    // Not every opening leaves one to find, so look through a few games.
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = playUntil(newGame(seed, HOT_SEAT), (x) => x.day === 2 && x.active === 'RU' && !x.pending);
+      // Find a Russian move that brings new Ukrainian units into view.
+      for (const u of s.units.filter((x) => x.side === 'RU' && !x.acted)) {
+        for (const to of reachableNodes(s, [u.id]).keys()) {
+          const action: Action = { type: 'move', unitIds: [u.id], to };
+          const after = applyAction(s, action);
+          if (undoBlocker(s, action, after) === 'it revealed enemy units') return;
+        }
       }
     }
     throw new Error('expected at least one revealing move on day 2');

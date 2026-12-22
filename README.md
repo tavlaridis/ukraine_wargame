@@ -124,7 +124,8 @@ npm run dev      # open the printed localhost URL
 See [PLAN.md](PLAN.md) for the full design, the balance notes and the milestones,
 and [docs/balance-2026-12-19.md](docs/balance-2026-12-19.md) for the latest
 bot-vs-bot balance report. The target is for Russia to win a little under half
-of computer-vs-computer games.
+of computer-vs-computer games. The computer's Russia is currently well above that
+(see PLAN.md, 22 Dec 2026).
 
 ## Editing the map
 
@@ -146,6 +147,7 @@ BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
 - `src/engine/` – pure rules engine (state + action → new state, seeded RNG). No UI code.
   - `rules.ts` holds the tunable numbers (combat table, weather, supply range).
   - `bot.ts` is the computer opponent (and the bot-vs-bot balance player); difficulty styles live at its end.
+  - `testing/holdWest.ts` is a test-only Ukraine that masses west of Kyiv, to check the computer's Russia against.
   - `events.ts` holds the historical and random events; `report.ts` scores the game for the end report.
 - `src/data/` – game data:
   - `map.json` – locations (with board x/y, tags and starting owner) and links.
