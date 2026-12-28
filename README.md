@@ -54,6 +54,10 @@ npm run dev      # open the printed localhost URL
   where it arrives; hover a place name to find it on the map. The small round
   button on a box's corner folds it away; the game remembers which boxes you
   folded.
+- With two players on one screen, a coloured frame round the screen
+  shows whose turn it is, spelled out along its top edge (red for Russia, blue for Ukraine). With fog off, a
+  banner and a sound mark each change of turn; with fog on, the hand-over screen
+  does.
 - Each unit is a counter: its insignia and attack over defence on the left, the
   NATO symbol in the middle and a green, orange or red strength bar beneath.
   Hover a stack to see its units as cards with full names, movement points and
