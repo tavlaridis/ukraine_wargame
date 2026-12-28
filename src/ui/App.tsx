@@ -47,6 +47,8 @@ import { readStored, writeStored } from './storage';
 import { EndReport } from './EndReport';
 import { ReinforcementTicker } from './ReinforcementTicker';
 import { TimeBar } from './TimeBar';
+import { TurnPlate, TurnSweep } from './TurnSignal';
+import { cueAfter, cueFor, type TurnCue } from './turnCue';
 import { WeatherBadge, WeatherCard, WeatherIcon, WeatherSky } from './Weather';
 import { Replay } from './Replay';
 import { downloadText, pickTextFile } from './files';
@@ -117,6 +119,12 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [arrivalHover, setArrivalHover] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [handoff, setHandoff] = useState<Side | null>(null);
+  /** Two players: announces that the turn changed hands, once any battle or event on screen is closed. */
+  const [turnCue, setTurnCue] = useState<{ cue: TurnCue; key: number } | null>(null);
+  const cueCount = useRef(0);
+  function announce(cue: TurnCue | null) {
+    setTurnCue(cue && { cue, key: ++cueCount.current });
+  }
   /** A battle being shown. Play waits until the player acknowledges it. */
   const [battle, setBattle] = useState<{ report: CombatReport; key: number; day: number } | null>(null);
   const [showRules, setShowRules] = useState(false);
@@ -179,6 +187,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setState(loaded);
       setEventsShown(firstUnshown(loaded));
       setBattle(null);
+      announce(null);
       setUndoStack([]);
       setSelected(loaded.pending?.unitIds ?? []);
       setSelectedNode(loaded.pending?.node ?? null);
@@ -271,7 +280,10 @@ function Game({ openEditor }: { openEditor: () => void }) {
         setSelectedNode(null);
       }
       // Two players: hand the screen over at each dawn, and under fog every time the turn changes hands.
-      if (!next.winner && !next.options.cpu && (next.day !== before.day || (next.options.fog && next.active !== before.active))) setHandoff(next.active);
+      // Otherwise a banner says whose turn it is now.
+      const handOver = !next.winner && !next.options.cpu && (next.day !== before.day || (next.options.fog && next.active !== before.active));
+      if (handOver) setHandoff(next.active);
+      announce(handOver ? null : cueAfter(before, action, next));
     } catch (e) {
       setError((e as Error).message);
       play('error');
@@ -288,6 +300,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     setState(top.state);
     // Taking a move back from the hand-over screen returns to the same player; after that, the screen changes hands again.
     setHandoff((h) => (h || !hotSeatFog || top.state.active === state.active ? null : top.state.active));
+    announce(!cpu && !hotSeatFog && top.state.active !== state.active ? cueFor(top.state) : null);
     setError(null);
     setDropMode(false);
     setRetreatMode(false);
@@ -302,7 +315,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setSelectedNode(null);
     }
     setNotice(`Undone: ${top.label}.`);
-  }, [undoStack, hotSeatFog, state.active]);
+  }, [undoStack, cpu, hotSeatFog, state.active]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -400,6 +413,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
     setState(fresh);
     setEventsShown(0);
     setBattle(null);
+    announce(null);
     setUndoStack([]);
     setReplaying(false);
     setSelected([]);
@@ -435,6 +449,8 @@ function Game({ openEditor }: { openEditor: () => void }) {
     airdropTargets(state, selected[0]).length > 0;
   const obj = objectiveStatus(state);
   const activeColour = SIDE_COLOURS[state.active];
+  /** Two players on one screen: the frame and banner that say whose turn it is. */
+  const showTurn = !cpu && !state.winner;
 
   // A short summary of the location under the pointer; the full details and
   // orders are in the unit panel on the right.
@@ -739,7 +755,10 @@ function Game({ openEditor }: { openEditor: () => void }) {
   if (replaying) return <Replay final={state} onExit={() => setReplaying(false)} />;
 
   return (
-    <div className="layout floating">
+    <div
+      className={`layout floating ${showTurn ? 'turn-frame' : ''}`}
+      style={showTurn ? { borderColor: activeColour.fill } : undefined}
+    >
       <div className="map-area">
         {tutorial && <Tutorial state={state} selected={activeSelection} onExit={() => setTutorial(false)} />}
         {dayBanner && dayBanner === state.day && (
@@ -788,6 +807,11 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </div>
         )}
       </div>
+
+      {showTurn && <TurnPlate state={state} />}
+      {showTurn && turnCue && !battle && !eventShowing && !handoff && !setup && (
+        <TurnSweep key={turnCue.key} cue={turnCue.cue} onDone={() => setTurnCue(null)} />
+      )}
 
       <div className="date-corner day">
         <span title="Day of the war">

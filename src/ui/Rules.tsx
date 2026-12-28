@@ -211,6 +211,10 @@ function HowToPlay() {
         </li>
         <li>The war diary only shows the enemy moves you could see. After the game, the replay shows everything.</li>
         <li>With two players and fog on, a hand-over screen hides the map each time the turn passes to the other side.</li>
+        <li>
+          With two players, the frame round the screen takes the colour of the side to act, and its top edge says whose turn it is. With fog off, a banner also
+          crosses the map each time the turn changes hands.
+        </li>
       </ul>
       <h3>Undo</h3>
       <ul>

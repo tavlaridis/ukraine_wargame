@@ -154,6 +154,57 @@ select { font: inherit; border: 2px solid var(--ink); border-radius: 3px; backgr
 .winner { border: 3px solid var(--ink); border-radius: 3px; box-shadow: var(--hard); }
 .winner h2 { font: 400 30px var(--stencil); text-transform: uppercase; letter-spacing: 1px; text-shadow: 2px 2px 0 #0006; }
 
+/* ---------- Whose turn it is (two players on one screen) ---------- */
+/* A frame round the whole screen in the acting side's colour. Its thicker top edge
+   carries the words, so nothing covers the map; the boxes sit inside it. */
+.layout.turn-frame { border: 10px solid; border-top-width: 40px; transition: border-color 0.3s; }
+.turn-plate {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.turn-plate b { font: 400 25px/1 var(--stencil); text-transform: uppercase; letter-spacing: 2px; text-shadow: 2px 2px 0 #0006; }
+.turn-plate span { font: 500 16px/1 var(--cond); text-transform: uppercase; letter-spacing: 1px; }
+.turn-sweep {
+  position: absolute;
+  top: 26%;
+  left: 0;
+  right: 0;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 0 22px;
+  border: solid var(--ink);
+  border-width: 5px 0;
+  box-shadow: inset 0 0 0 3px #fff3, 0 12px 40px #000a;
+  pointer-events: none;
+  --from: -100%;
+  animation: turn-sweep 1.9s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+/* Each side's banner comes in from its own side of the map: Russia from the east. */
+.turn-sweep.RU { --from: 100%; }
+.turn-sweep b { font: 400 68px/1.05 var(--stencil); text-transform: uppercase; letter-spacing: 4px; text-shadow: 4px 4px 0 #0007; }
+.turn-sweep span { font: 500 20px/1.3 var(--cond); text-transform: uppercase; letter-spacing: 2px; }
+@keyframes turn-sweep {
+  0% { transform: translateX(var(--from)); }
+  18%, 80% { transform: none; opacity: 1; }
+  100% { transform: none; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-sweep { animation: none; }
+  .layout.turn-frame { transition: none; }
+}
+
 /* ---------- Objectives ---------- */
 .objective { font-weight: 600; padding: 2px 0; }
 .objective span:last-child { font: 600 14px var(--cond); font-variant-numeric: tabular-nums; }

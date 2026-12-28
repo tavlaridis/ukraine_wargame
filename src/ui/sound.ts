@@ -14,6 +14,8 @@ export type SoundName =
   | 'bridge'
   | 'dice'
   | 'day'
+  | 'turnRU'
+  | 'turnUA'
   | 'victory'
   | 'defeat'
   | 'error'
@@ -231,6 +233,14 @@ const SOUNDS: Record<SoundName, () => void> = {
   withdraw: () => {
     tone({ freq: 440, type: 'triangle', dur: 0.2, gain: 0.13 });
     tone({ freq: 330, type: 'triangle', at: 0.2, dur: 0.5, gain: 0.13 });
+  },
+  // The turn passes to a side: two low drums and a horn for Russia, a bright rising call for Ukraine.
+  turnRU: () => {
+    for (const at of [0, 0.16]) tone({ at, freq: 120, to: 60, dur: 0.16, gain: 0.35, attack: 0.002 });
+    tone({ freq: 147, type: 'sawtooth', at: 0.3, dur: 0.45, gain: 0.07, attack: 0.03 });
+  },
+  turnUA: () => {
+    [440, 587, 740].forEach((f, i) => tone({ freq: f, type: 'triangle', at: i * 0.12, dur: i === 2 ? 0.45 : 0.14, gain: 0.16 }));
   },
   victory: () => {
     const notes = [523, 659, 784, 1047, 784, 1047];
