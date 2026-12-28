@@ -3,7 +3,7 @@ import { REINFORCEMENTS, SETUP, TD_BADGE, TD_STATS, TERRITORIAL_DEFENCE, makeUni
 import { GRAPH } from './graph';
 import { decide, eventColumnShift, fireDawnEvents, noAirSupport } from './events';
 import { nextRandom, rollD6 } from './rng';
-import { SUPPORT_LABEL, aidSteps, antiTankWeapons, brigadeShortfall, clampSupport, levelOf, supportTomorrow, supportWeight, territorialsForm } from './support';
+import { SUPPORT_LABEL, aidSteps, ammunitionShort, antiTankWeapons, brigadeShortfall, clampSupport, duskGains, levelOf, supportActions, supportTomorrow, supportWeight, territorialsForm } from './support';
 import {
   AIRDROP_RANGE,
   AIRFIELD_DROP_RANGE,
@@ -140,7 +140,7 @@ function setDailyActions(state: GameState) {
   state.actionsLeft = {
     // Day 1: the planned opening strike adds Russian actions before Ukraine can react.
     RU: base + Math.max(0, state.initiative) + (state.day === 1 ? OPENING_STRIKE_ACTIONS : 0),
-    UA: base + Math.max(0, -state.initiative),
+    UA: Math.max(1, base + Math.max(0, -state.initiative) + supportActions(state)),
   };
   // Difficulty: the computer gets one action a day more (hard) or fewer (easy).
   const cpu = state.options.cpu;
@@ -588,6 +588,10 @@ export function previewCombat(state: GameState, unitIds: string[], target: strin
     column--;
     modifiers.push('Western anti-tank weapons: −1 column');
   }
+  if (side === 'RU' && ammunitionShort(state)) {
+    column += SUPPORT.shortageColumns;
+    modifiers.push(`Ukraine short of ammunition: +${SUPPORT.shortageColumns} column`);
+  }
   if (state.weather === 'mud' && edge !== 'highway') {
     column--;
     modifiers.push('Mud off the highway: −1 column');
@@ -926,7 +930,11 @@ function takeControl(state: GameState, node: string, side: Side) {
   const weight = supportWeight(node);
   if (weight && state.support !== undefined) {
     if (side === 'RU') state.stats.supportCityLost = true;
-    changeSupport(state, side === 'RU' ? -weight : weight, `${GRAPH.node(node).name} ${side === 'RU' ? 'is lost' : 'is back in Ukrainian hands'}`);
+    const today = (state.stats.support ??= { dawn: state.support, change: 0 });
+    today.change += side === 'RU' ? -weight : weight;
+    // However many cities go in a day, support falls only so far.
+    const to = today.dawn + Math.max(-SUPPORT.dailyFall, today.change);
+    changeSupport(state, to - state.support, `${GRAPH.node(node).name} ${side === 'RU' ? 'is lost' : 'is back in Ukrainian hands'}`);
   }
 }
 
@@ -1272,7 +1280,7 @@ function dusk(state: GameState) {
     log(state, `Ukraine wins: ${state.winReason}`);
     return;
   }
-  if (!s.supportCityLost) changeSupport(state, SUPPORT.quietDay, 'Ukraine holds its cities');
+  for (const g of duskGains(state)) changeSupport(state, g.by, g.why);
   dawn(state);
 }
 

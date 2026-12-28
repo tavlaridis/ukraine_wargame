@@ -205,8 +205,9 @@ const STEPS: Step[] = [
     body: (
       <p>
         Every city you take outside the Donbas lowers <b>Western support</b> for Ukraine, major cities most of all. While it is low,
-        Ukraine gets no aid, its brigades arrive short of equipment, and in the end its Territorial Defence stops forming. Each day you
-        take no such city, support recovers. So a drive on Kharkiv or Mykolaiv also weakens Kyiv.
+        Ukraine gets no aid, runs short of ammunition (+1 column to all your attacks) and in the end loses an action a day. While it is
+        high, Ukraine gets an extra action and its units recover faster. Support rises on days you take no such city, and on days you
+        lose a unit. So a drive on Kharkiv or Mykolaiv also weakens Kyiv.
       </p>
     ),
   },

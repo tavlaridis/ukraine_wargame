@@ -141,6 +141,8 @@ export interface DayStats {
   ruFailedAttacks: number;
   /** A city that counts toward Western support fell today. */
   supportCityLost?: boolean;
+  /** Western support at dawn, and what cities changing hands today add up to, before the daily limit on a fall. */
+  support?: { dawn: number; change: number };
 }
 
 export interface Pending {

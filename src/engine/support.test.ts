@@ -51,6 +51,50 @@ describe('Western support', () => {
     expect(nextDay(lost).support).toBe(5);
   });
 
+  it('falls only so far in one day, and a retaken city does not win back more than the day cost', () => {
+    let s = newGame(3, OPTIONS);
+    const u = s.units.find((x) => x.side === 'RU' && x.type === 'motor')!;
+    s.units = [u];
+    s.stats.support = { dawn: 6, change: -3 };
+    s.support = 6 - SUPPORT.dailyFall;
+    u.node = 'brovary';
+    s.control.brovary = 'RU';
+    s = applyAction(s, { type: 'move', unitIds: [u.id], to: 'kyiv' });
+    expect(s.control.kyiv).toBe('RU');
+    expect(s.support).toBe(6 - SUPPORT.dailyFall);
+    expect(s.stats.support!.change).toBe(-3 - SUPPORT.majorCity);
+  });
+
+  it('rises on a day a Russian unit is destroyed, even if a city fell', () => {
+    const s = newGame(3, OPTIONS);
+    s.stats.ruUnitsLost = 1;
+    s.stats.supportCityLost = true;
+    expect(nextDay(s).support).toBe(SUPPORT.start + SUPPORT.victoryDay);
+  });
+
+  it('gives Ukraine an action when strong and takes one when fading', () => {
+    const actions = (support: number) => {
+      const s = newGame(3, OPTIONS);
+      s.support = support;
+      return nextDay(s).actionsLeft.UA;
+    };
+    expect(actions(9) - actions(5)).toBe(1);
+    expect(actions(5) - actions(0)).toBe(1);
+  });
+
+  it('leaves Ukraine short of ammunition below steady, once the pre-war stocks are gone', () => {
+    const column = (support: number, day: number) => {
+      const s = newGame(3, OPTIONS);
+      s.support = support;
+      s.day = day;
+      const u = unitsAt(s, 'belgorod', 'RU').find((x) => x.type !== 'armour')!;
+      return previewCombat(s, [u.id], 'kharkiv').modifiers.some((m) => m.startsWith('Ukraine short of ammunition'));
+    };
+    expect(column(SUPPORT.steadyFrom - 1, SUPPORT.shortageFirstDay)).toBe(true);
+    expect(column(SUPPORT.steadyFrom - 1, SUPPORT.shortageFirstDay - 1)).toBe(false);
+    expect(column(SUPPORT.steadyFrom, SUPPORT.shortageFirstDay)).toBe(false);
+  });
+
   it('sends brigades a step short while it is below steady, and says so the day before', () => {
     for (const support of [SUPPORT.steadyFrom - 2, SUPPORT.steadyFrom]) {
       const s = newGame(3, OPTIONS);
