@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { sideName } from '../engine/game';
 import { GRAPH } from '../engine/graph';
-import type { CombatReport, CombatStep, Side, Unit } from '../engine/types';
+import type { CombatReport, CombatStep, Side, Unit, Weather } from '../engine/types';
+import { BattleScene } from './BattleScene';
 import { Counter, COUNTER_H, COUNTER_W, HP_BAR_H, SIDE_COLOURS } from './Counter';
+import { reducedMotion } from './motion';
 import { play, startBattleAmbience, type SoundName } from './sound';
 
 // The battle screen: plays a battle back beat by beat (odds, each die roll,
@@ -12,9 +14,6 @@ import { play, startBattleAmbience, type SoundName } from './sound';
 const INTRO_MS = 700;
 const ROLL_MS = 1300;
 const STEP_MS = 750;
-
-const reducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Pips for a die face, on a 3×3 grid. */
 const PIPS: Record<number, [number, number][]> = {
@@ -72,7 +71,7 @@ function BattleUnit({ unit, steps, gone, retreatedTo, hit }: { unit: Unit; steps
   const shown = { ...unit, steps: Math.max(0, steps), tired: false };
   return (
     <div className={`bunit ${gone ? "gone" : ""} ${hit ? "hit" : ""}`}>
-      <svg viewBox={`-2 -2 ${COUNTER_W + 4} ${COUNTER_H + HP_BAR_H + 4}`} width={COUNTER_W * 1.9} height={(COUNTER_H + HP_BAR_H) * 1.9}>
+      <svg viewBox={`-2 -2 ${COUNTER_W + 4} ${COUNTER_H + HP_BAR_H + 4}`} width={COUNTER_W * 1.6} height={(COUNTER_H + HP_BAR_H) * 1.6}>
         <Counter unit={shown} x={0} y={0} />
         {gone && (
           <g stroke="#111" strokeWidth={3} opacity={0.85}>
@@ -81,9 +80,11 @@ function BattleUnit({ unit, steps, gone, retreatedTo, hit }: { unit: Unit; steps
           </g>
         )}
       </svg>
-      <div className="bunit-name">{unit.name}</div>
-      <div className="bunit-state">
-        {gone ? 'Destroyed' : retreatedTo ? `Retreated to ${GRAPH.node(retreatedTo).name}` : `${Math.max(0, steps)} of ${unit.maxSteps} steps`}
+      <div>
+        <div className="bunit-name">{unit.name}</div>
+        <div className="bunit-state">
+          {gone ? 'Destroyed' : retreatedTo ? `Retreated to ${GRAPH.node(retreatedTo).name}` : `${Math.max(0, steps)} of ${unit.maxSteps} steps`}
+        </div>
       </div>
     </div>
   );
@@ -139,12 +140,14 @@ function fallbackSteps(r: CombatReport): CombatStep[] {
 export function BattleScreen({
   report,
   day,
+  weather,
   date,
   next,
   onClose,
 }: {
   report: CombatReport;
   day: number;
+  weather: Weather;
   date: string;
   /** Who acts once the result is acknowledged, for the button. */
   next: string;
@@ -154,6 +157,7 @@ export function BattleScreen({
   const [shown, setShown] = useState(reducedMotion() ? steps.length : 0);
   const done = shown >= steps.length;
   const button = useRef<HTMLButtonElement>(null);
+  const log = useRef<HTMLDivElement>(null);
 
   // Reveal one beat at a time; a die roll gets longer so it can land.
   useEffect(() => {
@@ -191,6 +195,11 @@ export function BattleScreen({
     button.current?.focus();
   }, []);
 
+  // On a short screen the beats scroll, so keep the latest in view.
+  useEffect(() => {
+    log.current?.scrollTo?.({ top: log.current.scrollHeight });
+  }, [shown]);
+
   const advance = () => (done ? onClose() : setShown(steps.length));
 
   useEffect(() => {
@@ -227,6 +236,35 @@ export function BattleScreen({
   const isRetreat = report.kind === 'retreat';
   const rollIndex = steps.findIndex((s) => s.kind === 'roll' && /column/.test(s.label));
   const rolled = rollIndex >= 0 && shown > rollIndex;
+
+  const field = useMemo(
+    () => {
+      const unit = (u: Unit) => ({ id: u.id, type: u.type, side: u.side, steps: u.steps, dugIn: u.dugIn && !isRetreat });
+      const tags = GRAPH.node(report.target).tags;
+      return {
+        setup: {
+          attackers: (report.attackers ?? []).map(unit),
+          defenders: (report.defenders ?? []).map(unit),
+          withdrawal: isRetreat,
+          place: tags.includes('major_city') ? ('city' as const) : tags.includes('city') ? ('town' as const) : ('field' as const),
+          weather,
+          seed: report.target,
+        },
+        names: new Map([...(report.attackers ?? []), ...(report.defenders ?? [])].map((u) => [u.id, u.short])),
+      };
+    },
+    [report, weather, isRetreat],
+  );
+  const fieldState = useMemo(
+    () => ({
+      units: new Map([...state].map(([id, u]) => [id, { steps: u.steps, retreated: u.to !== undefined }])),
+      firing: !done,
+      captured: done && report.captured,
+    }),
+    // `state` is worked out afresh from these on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shown, done, report],
+  );
 
   const column = (side: Side, units: Unit[] | undefined, label: string, value: number) => (
     <div className={`bside side-${side}`}>
@@ -268,59 +306,61 @@ export function BattleScreen({
           )}
         </header>
 
-        <div className="battle-sides">
+        {field.setup.attackers.length + field.setup.defenders.length > 0 && (
+          <BattleScene setup={field.setup} state={fieldState} names={field.names} />
+        )}
+
+        <div className="battle-sides" ref={log}>
           {column(attackerSide, report.attackers, isRetreat ? 'Retreating' : 'Attacker', report.attack)}
           <div className="bvs">
             {!isRetreat && (
-              <>
-                <div className="bodds">{report.column}</div>
-                <div className="small">odds</div>
-              </>
+              <div>
+                <span className="bodds">{report.column}</span> <span className="small">odds</span>
+              </div>
             )}
+            {!isRetreat && report.modifiers.length > 0 && (
+              <ul className="bmods">
+                {report.modifiers.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            )}
+
+            {report.columnResults && (
+              <table className="bcrt" aria-label={`Results on the ${report.column} column`}>
+                <thead>
+                  <tr>
+                    <th>Roll</th>
+                    {report.columnResults.map((_, i) => (
+                      <th key={i} className={rolled && report.roll === i + 1 ? 'on' : ''}>
+                        {i + 1}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th>Result</th>
+                    {report.columnResults.map(([a, d, r], i) => (
+                      <td key={i} className={rolled && report.roll === i + 1 ? 'on' : ''}>
+                        <span>A−{a}</span> <span>D−{d}</span>
+                        {r ? <span className="bret"> R</span> : null}
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            )}
+
+            <ol className="bsteps">
+              {steps.slice(0, shown).map((s, i) => (
+                <StepLine key={i} step={s} latest={i === shown - 1} report={report} />
+              ))}
+              {!done && <li className="bstep waiting">…</li>}
+            </ol>
           </div>
           {column(defenderSide, report.defenders, isRetreat ? 'Firing' : 'Defender', report.defence)}
         </div>
-
-        {!isRetreat && report.modifiers.length > 0 && (
-          <ul className="bmods">
-            {report.modifiers.map((m) => (
-              <li key={m}>{m}</li>
-            ))}
-          </ul>
-        )}
-
-        {report.columnResults && (
-          <table className="bcrt" aria-label={`Results on the ${report.column} column`}>
-            <thead>
-              <tr>
-                <th>Roll</th>
-                {report.columnResults.map((_, i) => (
-                  <th key={i} className={rolled && report.roll === i + 1 ? 'on' : ''}>
-                    {i + 1}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th>Result</th>
-                {report.columnResults.map(([a, d, r], i) => (
-                  <td key={i} className={rolled && report.roll === i + 1 ? 'on' : ''}>
-                    <span>A−{a}</span> <span>D−{d}</span>
-                    {r ? <span className="bret"> R</span> : null}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        )}
-
-        <ol className="bsteps">
-          {steps.slice(0, shown).map((s, i) => (
-            <StepLine key={i} step={s} latest={i === shown - 1} report={report} />
-          ))}
-          {!done && <li className="bstep waiting">…</li>}
-        </ol>
 
         <footer className="battle-foot">
           <div className={`bresult ${done ? 'show' : ''}`}>{done ? result : ''}</div>

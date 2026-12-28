@@ -107,7 +107,9 @@ npm run dev      # open the printed localhost URL
   fuel shortages, partisans, jamming) pop up at dawn and sway the battle. Two
   are decisions for a side. Can be switched off for a new game.
 - **Battle screen:** every battle plays out roll by roll and waits for you to
-  continue.
+  continue. Above the dice, the units fight it out in 3D: one tank, carrier or
+  squad for each step, on ground that follows the place and the weather. Without
+  3D support in the browser, the rest of the screen works as before.
 - **Fog of war:** enemy-held country out of sight is darkened and enemy stacks
   show as **?** until your units are close. Your own territory is never fogged.
 - **Score and end-of-game report:** both sides are scored, the result is rated
@@ -158,6 +160,11 @@ BALANCE_REPORT=/tmp/balance.txt npx vitest run src/engine/balance.test.ts
   - `units.ts` – order of battle, insignia, reinforcement schedule and Territorial Defence list.
   - `geography.json` – background coastlines, rivers, reservoirs and oblast borders,
     simplified from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
+- `src/battle3d/` – the 3D battlefield on the battle screen (three.js, loaded separately from the rest).
+  - `kit/` – shapes, textures, baked shading and weathering, copied from the
+    Enemy Action: Ardennes game with small changes.
+  - `models/` – the vehicles and soldiers built with it; `forUnit.ts` picks what each type of unit shows.
+  - `battlefield.ts` lays out and animates a battle; `terrain.ts` and `effects.ts` draw the ground, smoke and fire.
 - `src/ui/` – React + SVG board (`MapView` handles zoom/pan, the map edge and
   counter scaling), counters (`Counter.tsx`), floating boxes
   (`FloatBox.tsx`), battle screen, event popups, end report, weather, time-of-day bar,
