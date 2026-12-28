@@ -40,8 +40,23 @@ export const clampSupport = (n: number) => Math.max(0, Math.min(SUPPORT.max, n))
 /** Support as it will stand at the next dawn if no more cities change hands today. */
 export function supportTomorrow(state: GameState): number | undefined {
   if (state.support === undefined) return undefined;
-  return state.stats.supportCityLost ? state.support : clampSupport(state.support + SUPPORT.quietDay);
+  return clampSupport(state.support + duskGains(state).reduce((n, g) => n + g.by, 0));
 }
+
+/** What today has earned Ukraine so far, added to support at dusk. */
+export function duskGains(state: GameState): { by: number; why: string }[] {
+  const gains = [];
+  if (!state.stats.supportCityLost) gains.push({ by: SUPPORT.quietDay, why: 'Ukraine holds its cities' });
+  if (state.stats.ruUnitsLost > 0) gains.push({ by: SUPPORT.victoryDay, why: 'A Russian unit is destroyed' });
+  return gains;
+}
+
+/** Actions a day Ukraine gains or loses with support as it stands. */
+export const supportActions = (state: GameState): number => (supportOn(state) ? SUPPORT.actions[supportLevel(state)] : 0);
+
+/** Is Ukraine short of ammunition, so that Russian attacks go in at better odds? */
+export const ammunitionShort = (state: GameState): boolean =>
+  supportOn(state) && state.day >= SUPPORT.shortageFirstDay && state.support! < SUPPORT.steadyFrom;
 
 /** Steps given back to worn-down Ukrainian units each dawn. */
 export function aidSteps(state: GameState): number {
@@ -56,12 +71,19 @@ export const brigadeShortfall = (support: number | undefined): number =>
 /** Does the daily Territorial Defence brigade still form? With support fading there are no weapons to hand out. */
 export const territorialsForm = (support: number | undefined): boolean => support === undefined || levelOf(support) !== 'fading';
 
-/** What support at this level means for Ukraine, in a few words, as things stand on `day`. */
-export function supportEffect(level: SupportLevel, day: number): string {
-  if (level === 'fading') return 'No aid and no new Territorial Defence, brigades arrive short, no anti-tank edge';
-  if (level === 'wavering') return `No aid; new brigades arrive ${SUPPORT.brigadeShortfall} step short`;
+/** What support at this level means for Ukraine, one short line per effect, as things stand on `day`. */
+export function supportEffects(level: SupportLevel, day: number): string[] {
+  const from = (first: number) => (day < first ? ` from day ${first}` : '');
   const steps = SUPPORT.aid[level];
-  return `Aid restores ${steps} step${steps > 1 ? 's' : ''} each dawn${day < SUPPORT.aidFirstDay - 1 ? ` from day ${SUPPORT.aidFirstDay}` : ''}; brigades arrive in full`;
+  const actions = SUPPORT.actions[level];
+  const out: string[] = [];
+  if (actions) out.push(`Ukraine ${actions > 0 ? '+' : '−'}${Math.abs(actions)} action a day`);
+  if (steps) out.push(`Aid restores ${steps} steps each dawn${from(SUPPORT.aidFirstDay)}`);
+  if (level === 'strong' || level === 'steady') return out;
+  out.push(`Ammunition short: Russian attacks +${SUPPORT.shortageColumns} column${from(SUPPORT.shortageFirstDay)}`);
+  out.push(`No aid; new brigades arrive ${SUPPORT.brigadeShortfall} step short`);
+  if (level === 'fading') out.push('No new Territorial Defence, no anti-tank weapons');
+  return out;
 }
 
 /** Do Western anti-tank weapons blunt Russian armour today? */

@@ -18,15 +18,24 @@ export const SUPPORT = {
   /** Points lost when a city falls, and won back when it is retaken. */
   city: 1,
   majorCity: 2,
+  /** Most support can fall in one day, however many cities go: the shock of the first days does not sink it. */
+  dailyFall: 2,
   /** Points gained at dusk of a day on which no such city fell. */
   quietDay: 1,
+  /** Points gained at dusk of a day on which a Russian unit was destroyed. */
+  victoryDay: 1,
   /** Lowest support for each level; below waveringFrom it is fading. */
   strongFrom: 8,
   steadyFrom: 5,
   waveringFrom: 3,
   /** From this day, each dawn's aid gives worn-down units this many steps back in all. */
   aidFirstDay: 4,
-  aid: { strong: 2, steady: 1, wavering: 0, fading: 0 },
+  aid: { strong: 3, steady: 2, wavering: 0, fading: 0 },
+  /** Ukrainian actions a day gained or lost. */
+  actions: { strong: 1, steady: 0, wavering: 0, fading: -1 },
+  /** From this day the pre-war ammunition runs out: below steady support, Russian attacks shift this many columns. */
+  shortageFirstDay: 4,
+  shortageColumns: 1,
   /** Steps a scheduled brigade is short of when support is below steady. */
   brigadeShortfall: 1,
 };

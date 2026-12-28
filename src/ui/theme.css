@@ -145,7 +145,8 @@ select { font: inherit; border: 2px solid var(--ink); border-radius: 3px; backgr
 .support-track span.on { background: var(--ua); }
 .support.wavering .support-track span.on { background: #c98a12; }
 .support.fading .support-track span.on { background: var(--ru); }
-.support-effect { font-size: 12px; line-height: 1.3; }
+.support-label small { font-size: 11px; color: var(--ink-2); }
+.support-effects { margin: 0; padding-left: 14px; font-size: 12px; line-height: 1.35; }
 .support + .charges { margin-top: 6px; }
 .tip-support { color: var(--ua-dark); font-weight: 600; margin-top: 3px; }
 .ticker-short { font: 600 12px var(--cond); color: var(--gold); }

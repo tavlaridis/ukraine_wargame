@@ -97,9 +97,10 @@ npm run dev      # open the printed localhost URL
   airfields, bridge demolition and pontoon repair, dug-in defenders, and free
   hits on units pulling out of contact.
 - **Western support:** a track that falls when Ukraine loses cities outside the
-  Donbas and recovers on days when it loses none. It sets how much aid arrives,
-  whether new brigades come at full strength and, at its lowest, whether
-  Territorial Defence still forms, so packing everything into Kyiv has a price.
+  Donbas and recovers on days when it loses none or destroys a Russian unit.
+  High support brings aid and an extra action a day; low support leaves Ukraine
+  short of ammunition, so every Russian attack gets better odds. Packing
+  everything into Kyiv has a price.
 - **Weather you can see:** a weather card with today's effects and tomorrow's
   odds, a badge and tint on the map, and a time-of-day bar.
 - **Events:** historical moments (Snake Island, the Irpin dam, the 64 km

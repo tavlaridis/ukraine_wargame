@@ -238,21 +238,25 @@ function HowToPlay() {
           that falls to Russia costs {SUPPORT.city}, or {SUPPORT.majorCity} for a major city (Kyiv, Kharkiv, Dnipro, Odesa). Retaking it
           wins the same back.
         </li>
-        <li>At dusk of a day on which no such city fell, support rises by {SUPPORT.quietDay}.</li>
+        <li>Support never falls by more than {SUPPORT.dailyFall} in a day, however many cities go.</li>
         <li>
-          <b>Strong</b> ({SUPPORT.strongFrom} or more): from day {SUPPORT.aidFirstDay}, aid gives {SUPPORT.aid.strong} steps back to the most
-          worn-down units each dawn. Units cut off from the western rear get none.
+          At dusk it rises by {SUPPORT.quietDay} if no such city fell that day, and by {SUPPORT.victoryDay} if a Russian unit was destroyed.
         </li>
         <li>
-          <b>Steady</b> ({SUPPORT.steadyFrom} to {SUPPORT.strongFrom - 1}): the same, but {SUPPORT.aid.steady} step.
+          <b>Strong</b> ({SUPPORT.strongFrom} or more): Ukraine gets {SUPPORT.actions.strong} more action a day. From day{' '}
+          {SUPPORT.aidFirstDay}, aid gives {SUPPORT.aid.strong} steps back to the most worn-down units each dawn. Units cut off from the
+          western rear get none.
+        </li>
+        <li>
+          <b>Steady</b> ({SUPPORT.steadyFrom} to {SUPPORT.strongFrom - 1}): aid of {SUPPORT.aid.steady} steps each dawn.
         </li>
         <li>
           <b>Wavering</b> ({SUPPORT.waveringFrom} to {SUPPORT.steadyFrom - 1}): no aid, and scheduled brigades arrive {SUPPORT.brigadeShortfall}{' '}
-          step short.
+          step short. From day {SUPPORT.shortageFirstDay} ammunition runs low: every Russian attack gets +{SUPPORT.shortageColumns} column.
         </li>
         <li>
-          <b>Fading</b> (below {SUPPORT.waveringFrom}): as wavering, and in addition no Territorial Defence brigade forms at dawn and
-          the anti-tank weapons no longer slow Russian armour.
+          <b>Fading</b> (below {SUPPORT.waveringFrom}): as wavering, and Ukraine has {-SUPPORT.actions.fading} action a day fewer, no
+          Territorial Defence brigade forms at dawn and the anti-tank weapons no longer slow Russian armour.
         </li>
       </ul>
       <h3>Events</h3>

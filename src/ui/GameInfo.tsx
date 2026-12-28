@@ -1,7 +1,7 @@
 import { edgeLabel, fmtInit, type MovePlan } from '../engine/game';
 import { GRAPH } from '../engine/graph';
 import { CRT, PURSUIT_HIT_ROLL, SUPPORT, WEATHER_INFO } from '../engine/rules';
-import { SUPPORT_LABEL, antiTankWeapons, levelOf, supportEffect } from '../engine/support';
+import { SUPPORT_LABEL, antiTankWeapons, levelOf, supportEffects, supportTomorrow } from '../engine/support';
 import type { GameState } from '../engine/types';
 import { SIDE_COLOURS } from './Counter';
 
@@ -51,15 +51,17 @@ export function SupportTrack({ state }: { state: GameState }) {
   const { support } = state;
   if (support === undefined) return antiTankWeapons(state) ? <div className="aid">Western anti-tank aid in effect</div> : null;
   const level = levelOf(support);
+  const gain = state.winner ? 0 : supportTomorrow(state)! - support;
   return (
     <div
       className={`support ${level}`}
-      title={`Falls by ${SUPPORT.city} when Ukraine loses a city outside the Donbas, by ${SUPPORT.majorCity} for a major city. Rises again when one is retaken, and by ${SUPPORT.quietDay} at dusk of a day without a loss.`}
+      title={`Falls by ${SUPPORT.city} when Ukraine loses a city outside the Donbas, by ${SUPPORT.majorCity} for a major city. Never falls by more than ${SUPPORT.dailyFall} in a day. Rises when a city is retaken, by ${SUPPORT.quietDay} at dusk of a day without a loss, and by ${SUPPORT.victoryDay} at dusk of a day on which a Russian unit was destroyed.`}
     >
       <div className="support-label">
         <span>Western support: {SUPPORT_LABEL[level]}</span>
         <span>
           {support}/{SUPPORT.max}
+          {gain > 0 && <small> +{gain} at dusk</small>}
         </span>
       </div>
       <div className="support-track">
@@ -67,8 +69,12 @@ export function SupportTrack({ state }: { state: GameState }) {
           <span key={i} className={`${i < support ? 'on' : ''} ${[SUPPORT.waveringFrom, SUPPORT.steadyFrom, SUPPORT.strongFrom].includes(i + 1) ? 'mark' : ''}`} />
         ))}
       </div>
-      <div className="support-effect">{supportEffect(level, state.day)}.</div>
-      {antiTankWeapons(state) && <div className="support-effect">Anti-tank weapons: −1 column to Russian armour.</div>}
+      <ul className="support-effects">
+        {supportEffects(level, state.day).map((e) => (
+          <li key={e}>{e}</li>
+        ))}
+        {antiTankWeapons(state) && <li>Anti-tank weapons: −1 column to Russian armour</li>}
+      </ul>
     </div>
   );
 }
