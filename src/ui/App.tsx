@@ -26,8 +26,9 @@ import { supportOn, supportWeight } from '../engine/support';
 import { DATES, DIG_IN_DAYS, DUG_IN_MOVE_PENALTY, INITIATIVE_PUSH_COLUMNS, LAST_DAY, LOGISTICS_MAX, PURSUIT_HIT_ROLL, WEATHER_INFO } from '../engine/rules';
 import { recordUndo, type UndoEntry } from '../engine/undo';
 import { botAction } from '../engine/bot';
-import type { Action, CombatReport, GameOptions, GameState, Side } from '../engine/types';
+import type { Action, CombatReport, GameOptions, GameState, Side, Weather } from '../engine/types';
 import { deserialiseGame, serialiseGame } from '../engine/save';
+import { prepareBattleScene } from './BattleScene';
 import { BattleScreen } from './BattleScreen';
 import { ActiveEffects, EventPopup } from './EventPopup';
 import { Board } from './Board';
@@ -118,13 +119,19 @@ function Game({ openEditor }: { openEditor: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [handoff, setHandoff] = useState<Side | null>(null);
   /** A battle being shown. Play waits until the player acknowledges it. */
-  const [battle, setBattle] = useState<{ report: CombatReport; key: number; day: number } | null>(null);
+  const [battle, setBattle] = useState<{ report: CombatReport; key: number; day: number; weather: Weather } | null>(null);
   const [showRules, setShowRules] = useState(false);
 
   const [notice, setNotice] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [replaying, setReplaying] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  // Get the 3D battlefield ready once the map is up.
+  useEffect(() => {
+    const t = setTimeout(prepareBattleScene, 2500);
+    return () => clearTimeout(t);
+  }, []);
+
   // Open the end-of-game report when the war is decided (after the last battle screen closes).
   const wasOver = useRef(!!state.winner);
   useEffect(() => {
@@ -254,7 +261,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
       setUndoStack((stack) => recordUndo(stack, before, action, next));
       setState(next);
       soundsFor(before, action, next);
-      if (next.lastCombat) setBattle({ report: next.lastCombat, key: next.history.length, day: before.day });
+      if (next.lastCombat) setBattle({ report: next.lastCombat, key: next.history.length, day: before.day, weather: before.weather });
       setError(null);
       setDropMode(false);
       setRetreatMode(false);
@@ -528,7 +535,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           </>
         )}
         {(
-          <button className="linkish" onClick={() => setBattle({ report: state.lastCombat!, key: -state.history.length, day: state.day })}>
+          <button className="linkish" onClick={() => setBattle({ report: state.lastCombat!, key: -state.history.length, day: state.day, weather: state.weather })}>
             Show the battle again
           </button>
         )}
@@ -899,6 +906,7 @@ function Game({ openEditor }: { openEditor: () => void }) {
           key={battle.key}
           report={battle.report}
           day={battle.day}
+          weather={battle.weather}
           date={DATES[battle.day - 1]}
           next={
             state.winner
